@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>試乘車輪值與交接評分系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; background: #f1f5f9; }
+    .star-btn { transition: transform 0.1s; }
+    .star-btn:active { transform: scale(0.92); }
+    .tab-active { border-bottom: 3px solid #f59e0b; color: #ffffff; font-weight: 700; }
+    .tab-idle { color: #cbd5e1; }
+  </style>
+</head>
+<body class="pb-12 text-slate-800">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-2xl mx-auto px-4 pt-3 pb-2 flex items-center justify-between">
+      <div>
+        <h1 class="text-lg font-bold tracking-wide">🚗 試乘車輪值與交接評分</h1>
+        <p id="headerSub" class="text-xs text-slate-300">6 週公平循環・不重複對象互評</p>
+      </div>
+      <button onclick="loadData(true)" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 rounded-lg">
+        🔄 重新整理
+      </button>
+    </div>
+    <nav class="max-w-2xl mx-auto grid grid-cols-3 text-center text-sm">
+      <button id="tab-roster" onclick="switchTab('roster')" class="py-2.5 tab-active">📅 本週輪值</button>
+      <button id="tab-rate" onclick="switchTab('rate')" class="py-2.5 tab-idle">📝 交接評分</button>
+      <button id="tab-admin" onclick="switchTab('admin')" class="py-2.5 tab-idle">🏆 看板／設定</button>
+    </nav>
+  </header>
+
+  <!-- 提示橫幅（未設定 GAS_URL 時顯示） -->
+  <div id="demoBanner" class="hidden max-w-2xl mx-auto mt-3 px-4">
+    <div class="bg-amber-100 border border-amber-400 text-amber-900 text-xs rounded-lg p-3">
+      ⚠️ 尚未填入 GAS 網址，目前為<strong>本機預覽模式</strong>（資料僅暫存於此手機）。填入 <code>GAS_URL</code> 後即同步至 Google 試算表。
+    </div>
+  </div>
+
+  <main class="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- ==================== 分頁 1：本週輪值 ==================== -->
+    <section id="view-roster" class="space-y-4">
+      <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-200">
+        <div class="flex items-center justify-between gap-2">
+          <button onclick="changeWeek(-1)" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-sm font-medium">◀ 上週</button>
+          <div class="text-center">
+            <div id="weekRangeText" class="font-bold text-slate-900 text-base">載入中...</div>
+            <div id="weekCycleText" class="text-xs text-amber-600 font-semibold mt-0.5"></div>
+          </div>
+          <button onclick="changeWeek(1)" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-sm font-medium">下週 ▶</button>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <button onclick="jumpToday()" class="flex-1 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg">
+            回到本週
+          </button>
+          <button onclick="copyLineRoster()" class="flex-[2] py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm">
+            📋 複製本週 LINE 輪值公告
+          </button>
+        </div>
+      </div>
+
+      <div id="rosterList" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== 分頁 2：交接評分 ==================== -->
+    <section id="view-rate" class="hidden space-y-4">
+      <form id="rateForm" onsubmit="submitRating(event)" class="bg-white rounded-xl shadow-sm p-4 border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between border-b pb-2">
+          <h2 class="font-bold text-base text-slate-900">交接驗車與評分表</h2>
+          <span id="rateWeekBadge" class="text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full font-medium"></span>
+        </div>
+
+        <!-- 選擇車輛 -->
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1">1. 選擇接手的試乘車</label>
+          <select id="rateVehicle" onchange="onVehicleChange()" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white font-medium"></select>
+        </div>
+
+        <!-- 自動帶入交接對象 -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+          <div class="grid grid-cols-2 gap-2 text-sm">
+            <div>
+              <span class="text-xs text-slate-500 block">上週保管人（被評分）</span>
+              <select id="rateFromRep" class="mt-1 w-full border border-slate-300 rounded-md p-1.5 bg-white font-bold text-rose-700 text-sm"></select>
+            </div>
+            <div>
+              <span class="text-xs text-slate-500 block">本週接手人（評分者）</span>
+              <select id="rateToRep" class="mt-1 w-full border border-slate-300 rounded-md p-1.5 bg-white font-bold text-blue-700 text-sm"></select>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">※ 系統已依本週輪值自動帶入，若當週有臨時調班可手動更改。</p>
+        </div>
+
+        <!-- 清潔度 -->
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1.5">2. 車輛清潔度（外觀與內裝整潔）</label>
+          <div id="stars-clean" class="grid grid-cols-5 gap-2"></div>
+          <input type="hidden" id="val-clean" value="5" />
+        </div>
+
+        <!-- 里程準確度 -->
+        <div class="space-y-2">
+          <label class="block text-sm font-bold text-slate-700">3. 里程準確度（登記紀錄與儀表板一致）</label>
+          <div id="stars-mileage" class="grid grid-cols-5 gap-2"></div>
+          <input type="hidden" id="val-mileage" value="5" />
+          <input type="number" id="rateOdometer" placeholder="請輸入交接時實車里程數 (km)，例如 3580" required
+            class="w-full border border-slate-300 rounded-lg p-2.5 text-sm" />
+        </div>
+
+        <!-- 油量／電量保持度 -->
+        <div class="space-y-2">
+          <label id="fuelLabel" class="block text-sm font-bold text-slate-700">4. 油量保持度</label>
+          <div id="stars-fuel" class="grid grid-cols-5 gap-2"></div>
+          <input type="hidden" id="val-fuel" value="5" />
+
+          <!-- 油車選項 -->
+          <div id="fuelGasBox">
+            <select id="fuelGasSelect" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white">
+              <option value="滿油 (4/4)">滿油 (4/4)</option>
+              <option value="約 3/4 桶">約 3/4 桶</option>
+              <option value="約 1/2 桶">約 1/2 桶</option>
+              <option value="低於 1/4 桶">低於 1/4 桶</option>
+              <option value="已亮油燈">已亮油燈</option>
+            </select>
+          </div>
+
+          <!-- 電車選項 (e-Vitara 或純電第6車自動切換) -->
+          <div id="fuelEvBox" class="hidden bg-sky-50 border border-sky-200 rounded-lg p-3">
+            <div class="flex justify-between text-sm font-bold text-sky-900 mb-1">
+              <span>⚡ 目前電量 (SOC)</span>
+              <span id="evPercentText">80%</span>
+            </div>
+            <input type="range" id="fuelEvRange" min="0" max="100" step="5" value="80"
+              oninput="document.getElementById('evPercentText').innerText = this.value + '%'"
+              class="w-full accent-sky-600" />
+          </div>
+        </div>
+
+        <!-- 車體外觀檢查 -->
+        <div class="space-y-2">
+          <label class="block text-sm font-bold text-slate-700">5. 車體外觀是否損壞</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btnExtOk" onclick="setExterior('正常')"
+              class="py-2.5 rounded-lg font-bold text-sm border-2 border-emerald-600 bg-emerald-50 text-emerald-800">
+              ✅ 正常無異常
+            </button>
+            <button type="button" id="btnExtBad" onclick="setExterior('有異常')"
+              class="py-2.5 rounded-lg font-bold text-sm border border-slate-300 bg-white text-slate-600">
+              ⚠️ 有刮傷／損壞
+            </button>
+          </div>
+          <input type="hidden" id="val-exterior" value="正常" />
+
+          <!-- 異常明細與拍照 -->
+          <div id="damageBox" class="hidden bg-rose-50 border border-rose-300 rounded-lg p-3 space-y-2.5">
+            <label class="block text-xs font-bold text-rose-800">請說明損傷位置與狀況（必填）：</label>
+            <textarea id="damageNote" rows="2" placeholder="例如：右前保桿下緣新增 5 公分擦傷"
+              class="w-full border border-rose-300 rounded-lg p-2 text-sm bg-white"></textarea>
+            <div>
+              <label class="block text-xs font-bold text-rose-800 mb-1">拍攝或上傳車損照片（自動壓縮並存雲端）：</label>
+              <input type="file" id="damagePhoto" accept="image/*" onchange="handlePhoto(this)" class="text-xs w-full" />
+              <img id="photoPreview" class="hidden mt-2 max-h-44 rounded-lg border border-rose-300" />
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" id="submitBtn"
+          class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow text-base">
+          送出交接評分
+        </button>
+      </form>
+    </section>
+
+    <!-- ==================== 分頁 3：看板與設定 ==================== -->
+    <section id="view-admin" class="hidden space-y-4">
+      <!-- 排行榜 -->
+      <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-200">
+        <h2 class="font-bold text-base text-slate-900 mb-3">🏆 業務保管評分統計</h2>
+        <div id="leaderboard" class="space-y-2 text-sm"></div>
+      </div>
+
+      <!-- 最近交接紀錄 -->
+      <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-base text-slate-900">📋 最近交接紀錄</h2>
+          <span id="recordCount" class="text-xs text-slate-500"></span>
+        </div>
+        <div id="historyList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- 主管設定區 -->
+      <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-200 space-y-3">
+        <h2 class="font-bold text-base text-slate-900">⚙️ 主管排班與機動車設定</h2>
+
+        <div id="pinGate" class="flex gap-2">
+          <input type="password" id="adminPinInput" placeholder="輸入主管密碼（預設 8888）"
+            class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <button onclick="unlockAdmin()" class="px-4 py-2 bg-slate-900 text-white text-sm font-bold rounded-lg">解鎖</button>
+        </div>
+
+        <div id="adminPanel" class="hidden space-y-4 pt-2 border-t">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">第 1 週起始日（建議選星期一）</label>
+            <input type="date" id="cfgStartDate" class="w-full border border-slate-300 rounded-lg p-2 text-sm" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">6 位業務姓名（固定 6 格輪值）</label>
+            <div id="cfgRepsBox" class="grid grid-cols-2 gap-2"></div>
+          </div>
+
+          <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2.5">
+            <label class="block text-xs font-bold text-amber-900">第 6 個任務位模式（機動切換）</label>
+            <select id="cfgSixthMode" onchange="toggleSixthCarFields()" class="w-full border border-amber-300 rounded-lg p-2 text-sm bg-white">
+              <option value="fuel">⛽ 5 台試乘車 ＋ 試乘車加油／充電總管</option>
+              <option value="car">🚗 6 台試乘車（啟用不定時加入的機動試乘車）</option>
+            </select>
+            <div id="cfgSixthCarFields" class="hidden space-y-2">
+              <input type="text" id="cfgSixthName" placeholder="輸入第 6 台機動車型（例如：Ignis / Vitara）"
+                class="w-full border border-amber-300 rounded-lg p-2 text-sm bg-white" />
+              <label class="flex items-center gap-2 text-sm text-amber-900">
+                <input type="checkbox" id="cfgSixthIsEv" class="w-4 h-4" />
+                這台機動試乘車為「純電車」（評分切換為電量 SOC%）
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">變更主管密碼（留空則維持原密碼）</label>
+            <input type="password" id="cfgNewPin" placeholder="輸入新密碼" class="w-full border border-slate-300 rounded-lg p-2 text-sm" />
+          </div>
+
+          <button onclick="saveAdminConfig()" id="saveCfgBtn"
+            class="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-lg shadow-sm">
+            💾 儲存設定並同步雲端
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 送出成功彈窗（一鍵複製 LINE 回報） -->
+  <div id="successModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="text-center">
+        <div class="text-4xl mb-1">✅</div>
+        <h3 class="text-lg font-bold text-slate-900">交接評分已存檔！</h3>
+        <p class="text-xs text-slate-500 mt-1">點下方按鈕即可貼到 LINE 群組回報</p>
+      </div>
+      <pre id="lineReceiptPreview" class="bg-slate-100 rounded-lg p-3 text-xs whitespace-pre-wrap text-slate-800 max-h-56 overflow-y-auto"></pre>
+      <div class="flex gap-2">
+        <button onclick="copyLineReceipt()" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm">
+          📋 複製 LINE 回報
+        </button>
+        <button onclick="closeSuccessModal()" class="px-4 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl text-sm">
+          關閉
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知 -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg z-50"></div>
+
+<script>
+  // ==========================================================
+  // 【必填】請將步驟一部署完成的 Google Apps Script 網址貼在單引號內
+  // ==========================================================
+  const GAS_URL = 'https://script.google.com/macros/s/AKfycbxRnpkSSqOGiJ_MPWlbFYQqS0FG6uuLSS_r2s1PqXBOuB9mCUv-4jCgpniG4WDxnMOOgA/exec
+';
+
+  // 固定 5 台試乘車
+  const FIXED_CARS = [
+    { name: 'Carry', isEv: false },
+    { name: 'Swift', isEv: false },
+    { name: 'Jimny', isEv: false },
+    { name: 'e-Vitara', isEv: true },
+    { name: 'S-Cross', isEv: false }
+  ];
+
+  // 6 週不重複交接對象偏移序列（每人輪完 6 格且每次接手對象皆不同）
+  const SHIFTS = [0, 1, 5, 2, 4, 3];
+
+  let appConfig = {
+    startDate: '2026-12-07',
+    reps: ['業務A', '業務B', '業務C', '業務D', '業務E', '業務F'],
+    sixthMode: 'fuel',
+    sixthName: '機動試乘車',
+    sixthIsEv: false
+  };
+  let appRecords = [];
+  let currentWeekOffset = 0;
+  let adminPin = '';
+  let compressedPhotoBase64 = '';
+  let lastReceiptText = '';
+
+  const isDemoMode = () => !GAS_URL || GAS_URL.includes('請貼上');
+
+  // --- 日期與輪值計算工具 ---
+  function parseLocalDate(str) {
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  function formatDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function getMondayOf(date) {
+    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const day = d.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    d.setDate(d.getDate() + diff);
+    return d;
+  }
+  function getWeekInfo(offset) {
+    const startMon = getMondayOf(parseLocalDate(appConfig.startDate || '2026-12-07'));
+    const todayMon = getMondayOf(new Date());
+    const targetMon = new Date(todayMon);
+    targetMon.setDate(targetMon.getDate() + offset * 7);
+    const targetSun = new Date(targetMon);
+    targetSun.setDate(targetSun.getDate() + 6);
+    const weekNum = Math.round((targetMon - startMon) / (7 * 86400000));
+    const cycleWeek = (((weekNum % 6) + 6) % 6) + 1;
+    return {
+      weekNum,
+      cycleWeek,
+      weekKey: formatDate(targetMon),
+      rangeLabel: `${formatDate(targetMon).slice(5)} (一) ～ ${formatDate(targetSun).slice(5)} (日)`
+    };
+  }
+  function getSlots() {
+    const sixth = appConfig.sixthMode === 'car'
+      ? { name: appConfig.sixthName || '機動試乘車', isEv: Boolean(appConfig.sixthIsEv), isTask: false }
+      : { name: '試乘車加油／充電總管', isEv: false, isTask: true };
+    return [...FIXED_CARS.map(c => ({ ...c, isTask: false })), sixth];
+  }
+  function getRepIndex(weekNum, slotIdx) {
+    const shift = SHIFTS[((weekNum % 6) + 6) % 6];
+    return (slotIdx + shift) % 6;
+  }
+  function getAssignments(weekNum) {
+    const slots = getSlots();
+    return slots.map((slot, idx) => ({
+      slotIdx: idx,
+      ...slot,
+      toRep: appConfig.reps[getRepIndex(weekNum, idx)] || `業務${idx + 1}`,
+      fromRep: appConfig.reps[getRepIndex(weekNum - 1, idx)] || `業務${idx + 1}`
+    }));
+  }
+
+  // --- 初始化與載入資料 ---
+  window.addEventListener('DOMContentLoaded', () => {
+    renderStarButtons('clean', 5);
+    renderStarButtons('mileage', 5);
+    renderStarButtons('fuel', 5);
+    if (isDemoMode()) {
+      document.getElementById('demoBanner').classList.remove('hidden');
+    }
+    loadData(false);
+  });
+
+  async function loadData(showNotify) {
+    if (isDemoMode()) {
+      const savedCfg = localStorage.getItem('td_config');
+      const savedRec = localStorage.getItem('td_records');
+      if (savedCfg) appConfig = JSON.parse(savedCfg);
+      if (savedRec) appRecords = JSON.parse(savedRec);
+      renderAll();
+      if (showNotify) showToast('已重新載入本機預覽資料');
+      return;
+    }
+    try {
+      showToast('正在同步雲端資料...');
+      const res = await fetch(GAS_URL);
+      const data = await res.json();
+      if (data.status === 'ok') {
+        appConfig = data.config;
+        appRecords = data.records || [];
+        renderAll();
+        if (showNotify) showToast('✅ 雲端資料已更新');
+      } else {
+        showToast('讀取失敗：' + data.message);
+      }
+    } catch (err) {
+      showToast('連線異常，請檢查網路或 GAS 權限');
+    }
+  }
+
+  function renderAll() {
+    renderRoster();
+    populateRateForm();
+    renderLeaderboard();
+    renderHistory();
+    fillAdminFields();
+  }
+
+  // --- 分頁切換 ---
+  function switchTab(tab) {
+    ['roster', 'rate', 'admin'].forEach(t => {
+      document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+      const btn = document.getElementById('tab-' + t);
+      btn.className = 'py-2.5 ' + (t === tab ? 'tab-active' : 'tab-idle');
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // --- 分頁 1：輪值表 ---
+  function changeWeek(delta) { currentWeekOffset += delta; renderRoster(); populateRateForm(); }
+  function jumpToday() { currentWeekOffset = 0; renderRoster(); populateRateForm(); }
+
+  function renderRoster() {
+    const info = getWeekInfo(currentWeekOffset);
+    document.getElementById('weekRangeText').innerText = info.rangeLabel;
+    document.getElementById('weekCycleText').innerText =
+      `6 週循環第 ${info.cycleWeek} 週` + (currentWeekOffset === 0 ? '（本週）' : '');
+
+    const assignments = getAssignments(info.weekNum);
+    const listEl = document.getElementById('rosterList');
+    listEl.innerHTML = assignments.map(item => {
+      const rated = appRecords.find(r => r.weekKey === info.weekKey && r.vehicle === item.name);
+      const badge = item.isTask
+        ? '<span class="text-[11px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold">⛽ 全所後勤任務</span>'
+        : item.isEv
+          ? '<span class="text-[11px] bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full font-bold">⚡ 純電試乘車</span>'
+          : '<span class="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-bold">⛽ 燃油試乘車</span>';
+
+      const statusHtml = item.isTask
+        ? '<span class="text-xs text-slate-500">負責各車加油／充電與胎壓巡檢</span>'
+        : rated
+          ? `<span class="text-xs font-bold ${rated.exterior === '有異常' ? 'text-rose-600' : 'text-emerald-600'}">
+               ${rated.exterior === '有異常' ? '⚠️ 已評分（外觀異常）' : '✅ 已完成交接評分'}・均分 ${rated.avg}
+             </span>`
+          : `<button onclick="goRateVehicle('${escapeHtml(item.name)}')"
+               class="text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg">
+               前往交接評分 →
+             </button>`;
+
+      return `
+        <div class="bg-white rounded-xl shadow-sm p-4 border ${rated && rated.exterior === '有異常' ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'}">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-base font-extrabold text-slate-900">${escapeHtml(item.name)}</span>
+              ${badge}
+            </div>
+          </div>
+          <div class="flex items-center justify-between text-sm bg-slate-50 rounded-lg px-3 py-2 border border-slate-100">
+            <div>
+              <span class="text-xs text-slate-500">本週負責：</span>
+              <span class="font-bold text-blue-700 text-base">${escapeHtml(item.toRep)}</span>
+            </div>
+            <div class="text-xs text-slate-500">
+              交接自 <strong class="text-slate-700">${escapeHtml(item.fromRep)}</strong>
+            </div>
+          </div>
+          <div class="mt-2.5 flex justify-end">${statusHtml}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function goRateVehicle(vehicleName) {
+    populateRateForm(vehicleName);
+    switchTab('rate');
+  }
+
+  function copyLineRoster() {
+    const info = getWeekInfo(currentWeekOffset);
+    const assignments = getAssignments(info.weekNum);
+    const lines = [
+      `🚗【試乘車每週輪值公告】`,
+      `📅 週期：${info.rangeLabel}（第 ${info.cycleWeek}/6 週）`,
+      `------------------------`
+    ];
+    assignments.forEach(a => {
+      if (a.isTask) {
+        lines.push(`⛽ ${a.name}：${a.toRep}`);
+      } else {
+        const icon = a.isEv ? '⚡' : '🚙';
+        lines.push(`${icon} ${a.name}：${a.toRep}（向 ${a.fromRep} 接手）`);
+      }
+    });
+    lines.push(`------------------------`);
+    if (appConfig.sixthMode === 'car') {
+      lines.push(`※ 本週機動第 6 台車啟用，各車油／電由保管人自理。`);
+    }
+    lines.push(`請各位交接完成後點連結填寫驗車評分：`);
+    lines.push(window.location.href);
+    copyText(lines.join('\n'), '✅ 已複製本週 LINE 輪值公告！');
+  }
+
+  // --- 分頁 2：交接評分 ---
+  function renderStarButtons(key, activeVal) {
+    const box = document.getElementById('stars-' + key);
+    document.getElementById('val-' + key).value = activeVal;
+    box.innerHTML = [1, 2, 3, 4, 5].map(n => {
+      const selected = n <= activeVal;
+      return `
+        <button type="button" onclick="renderStarButtons('${key}', ${n})"
+          class="star-btn py-2 rounded-lg text-sm font-bold border ${selected ? 'bg-amber-400 border-amber-500 text-slate-900' : 'bg-slate-50 border-slate-200 text-slate-400'}">
+          ${n} ★
+        </button>`;
+    }).join('');
+  }
+
+  function populateRateForm(preselectVehicle) {
+    const info = getWeekInfo(currentWeekOffset);
+    document.getElementById('rateWeekBadge').innerText = info.rangeLabel;
+    const cars = getAssignments(info.weekNum).filter(a => !a.isTask);
+
+    const vSel = document.getElementById('rateVehicle');
+    vSel.innerHTML = cars.map(c =>
+      `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}${c.isEv ? ' (純電)' : ''}</option>`
+    ).join('');
+    if (preselectVehicle && cars.some(c => c.name === preselectVehicle)) {
+      vSel.value = preselectVehicle;
+    }
+
+    const repOptions = appConfig.reps.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+    document.getElementById('rateFromRep').innerHTML = repOptions;
+    document.getElementById('rateToRep').innerHTML = repOptions;
+
+    onVehicleChange();
+  }
+
+  function onVehicleChange() {
+    const info = getWeekInfo(currentWeekOffset);
+    const vName = document.getElementById('rateVehicle').value;
+    const item = getAssignments(info.weekNum).find(a => a.name === vName);
+    if (!item) return;
+
+    document.getElementById('rateFromRep').value = item.fromRep;
+    document.getElementById('rateToRep').value = item.toRep;
+
+    const isEv = item.isEv;
+    document.getElementById('fuelLabel').innerText = isEv ? '4. 電量保持度（純電 SOC）' : '4. 油量保持度';
+    document.getElementById('fuelGasBox').classList.toggle('hidden', isEv);
+    document.getElementById('fuelEvBox').classList.toggle('hidden', !isEv);
+  }
+
+  function setExterior(status) {
+    document.getElementById('val-exterior').value = status;
+    const isBad = status === '有異常';
+    document.getElementById('btnExtOk').className = isBad
+      ? 'py-2.5 rounded-lg font-bold text-sm border border-slate-300 bg-white text-slate-600'
+      : 'py-2.5 rounded-lg font-bold text-sm border-2 border-emerald-600 bg-emerald-50 text-emerald-800';
+    document.getElementById('btnExtBad').className = isBad
+      ? 'py-2.5 rounded-lg font-bold text-sm border-2 border-rose-600 bg-rose-50 text-rose-800'
+      : 'py-2.5 rounded-lg font-bold text-sm border border-slate-300 bg-white text-slate-600';
+    document.getElementById('damageBox').classList.toggle('hidden', !isBad);
+    document.getElementById('damageNote').required = isBad;
+  }
+
+  function handlePhoto(input) {
+    const file = input.files && input.files[0];
+    if (!file) { compressedPhotoBase64 = ''; return; }
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 1000;
+        let w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        compressedPhotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
+        const preview = document.getElementById('photoPreview');
+        preview.src = compressedPhotoBase64;
+        preview.classList.remove('hidden');
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function submitRating(e) {
+    e.preventDefault();
+    const info = getWeekInfo(currentWeekOffset);
+    const vName = document.getElementById('rateVehicle').value;
+    const item = getAssignments(info.weekNum).find(a => a.name === vName);
+    const isEv = item ? item.isEv : false;
+
+    const payload = {
+      action: 'submitRating',
+      weekKey: info.weekKey,
+      vehicle: vName,
+      powerType: isEv ? '純電' : '燃油',
+      fromRep: document.getElementById('rateFromRep').value,
+      toRep: document.getElementById('rateToRep').value,
+      clean: Number(document.getElementById('val-clean').value),
+      mileage: Number(document.getElementById('val-mileage').value),
+      odometer: document.getElementById('rateOdometer').value.trim(),
+      fuel: Number(document.getElementById('val-fuel').value),
+      fuelDetail: isEv
+        ? `電量 ${document.getElementById('fuelEvRange').value}%`
+        : document.getElementById('fuelGasSelect').value,
+      exterior: document.getElementById('val-exterior').value,
+      damageNote: document.getElementById('damageNote').value.trim(),
+      photoBase64: document.getElementById('val-exterior').value === '有異常' ? compressedPhotoBase64 : ''
+    };
+
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    btn.innerText = '上傳存檔中...';
+
+    try {
+      let savedRecord;
+      if (isDemoMode()) {
+        const avg = Number(((payload.clean + payload.mileage + payload.fuel) / 3).toFixed(1));
+        savedRecord = {
+          ...payload,
+          avg,
+          timestamp: new Date().toLocaleString('zh-TW', { hour12: false }),
+          photoUrl: ''
+        };
+        appRecords.unshift(savedRecord);
+        localStorage.setItem('td_records', JSON.stringify(appRecords));
+      } else {
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.status !== 'ok') throw new Error(data.message);
+        savedRecord = data.record;
+        appRecords.unshift(savedRecord);
+      }
+
+      // 產生 LINE 交接回報文案
+      const lines = [
+        `📝【試乘車交接驗車回報】`,
+        `🚗 車輛：${savedRecord.vehicle}（${savedRecord.odometer} km）`,
+        `🤝 交接：${savedRecord.fromRep} ➜ ${savedRecord.toRep}`,
+        `✨ 清潔度：${savedRecord.clean}★`,
+        `📟 里程準確度：${savedRecord.mileage}★`,
+        `${isEv ? '⚡ 電量保持度' : '⛽ 油量保持度'}：${savedRecord.fuel}★（${savedRecord.fuelDetail}）`,
+        `⭐ 綜合平均：${savedRecord.avg} 分`,
+        `🛡️ 外觀狀態：${savedRecord.exterior === '有異常' ? '⚠️ 有異常' : '✅ 正常無損壞'}`
+      ];
+      if (savedRecord.exterior === '有異常') {
+        lines.push(`📌 異常說明：${savedRecord.damageNote}`);
+        if (savedRecord.photoUrl) lines.push(`📷 照片連結：${savedRecord.photoUrl}`);
+      }
+      lastReceiptText = lines.join('\n');
+      document.getElementById('lineReceiptPreview').innerText = lastReceiptText;
+      document.getElementById('successModal').classList.remove('hidden');
+
+      // 重置表單
+      document.getElementById('rateForm').reset();
+      renderStarButtons('clean', 5);
+      renderStarButtons('mileage', 5);
+      renderStarButtons('fuel', 5);
+      setExterior('正常');
+      compressedPhotoBase64 = '';
+      document.getElementById('photoPreview').classList.add('hidden');
+      renderAll();
+    } catch (err) {
+      alert('送出失敗：' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerText = '送出交接評分';
+    }
+  }
+
+  function copyLineReceipt() { copyText(lastReceiptText, '✅ 已複製 LINE 回報文字！'); }
+  function closeSuccessModal() { document.getElementById('successModal').classList.add('hidden'); switchTab('roster'); }
+
+  // --- 分頁 3：看板與設定 ---
+  function renderLeaderboard() {
+    const stats = {};
+    appConfig.reps.forEach(r => stats[r] = { rep: r, count: 0, sum: 0, damages: 0 });
+    appRecords.forEach(r => {
+      if (!stats[r.fromRep]) stats[r.fromRep] = { rep: r.fromRep, count: 0, sum: 0, damages: 0 };
+      stats[r.fromRep].count += 1;
+      stats[r.fromRep].sum += Number(r.avg || 0);
+      if (r.exterior === '有異常') stats[r.fromRep].damages += 1;
+    });
+
+    const ranked = Object.values(stats).map(s => ({
+      ...s,
+      avg: s.count ? Number((s.sum / s.count).toFixed(2)) : 0
+    })).sort((a, b) => b.avg - a.avg || a.damages - b.damages);
+
+    document.getElementById('leaderboard').innerHTML = ranked.map((s, idx) => `
+      <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${idx === 0 && s.count ? 'bg-amber-400 text-slate-900' : 'bg-slate-200 text-slate-700'}">
+            ${idx + 1}
+          </span>
+          <span class="font-bold text-slate-800">${escapeHtml(s.rep)}</span>
+          <span class="text-xs text-slate-500">(${s.count} 次受評)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          ${s.damages > 0 ? `<span class="text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-bold">異常 ${s.damages}</span>` : ''}
+          <span class="font-extrabold text-slate-900">${s.count ? s.avg + ' ★' : '尚無資料'}</span>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderHistory() {
+    document.getElementById('recordCount').innerText = `共 ${appRecords.length} 筆`;
+    const box = document.getElementById('historyList');
+    if (!appRecords.length) {
+      box.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">目前還沒有交接評分紀錄</p>';
+      return;
+    }
+    box.innerHTML = appRecords.slice(0, 30).map(r => `
+      <div class="rounded-lg p-3 border text-xs space-y-1 ${r.exterior === '有異常' ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'}">
+        <div class="flex justify-between font-bold text-slate-900">
+          <span>${escapeHtml(r.vehicle)}・${escapeHtml(r.fromRep)} ➜ ${escapeHtml(r.toRep)}</span>
+          <span class="text-amber-700">均分 ${r.avg} ★</span>
+        </div>
+        <div class="text-slate-600">
+          清潔 ${r.clean}★ ｜ 里程 ${r.mileage}★ (${escapeHtml(r.odometer)}km) ｜ ${r.powerType === '純電' ? '電量' : '油量'} ${r.fuel}★ (${escapeHtml(r.fuelDetail)})
+        </div>
+        ${r.exterior === '有異常' ? `
+          <div class="text-rose-700 font-bold pt-1">
+            ⚠️ 車損回報：${escapeHtml(r.damageNote)}
+            ${r.photoUrl ? `<a href="${escapeHtml(r.photoUrl)}" target="_blank" class="underline ml-2 text-blue-700">查看照片</a>` : ''}
+          </div>
+        ` : ''}
+        <div class="text-[11px] text-slate-400">週次 ${escapeHtml(r.weekKey)}・提交於 ${escapeHtml(r.timestamp)}</div>
+      </div>
+    `).join('');
+  }
+
+  function fillAdminFields() {
+    document.getElementById('cfgStartDate').value = appConfig.startDate || '2026-12-07';
+    document.getElementById('cfgSixthMode').value = appConfig.sixthMode || 'fuel';
+    document.getElementById('cfgSixthName').value = appConfig.sixthName || '機動試乘車';
+    document.getElementById('cfgSixthIsEv').checked = Boolean(appConfig.sixthIsEv);
+    toggleSixthCarFields();
+
+    const repsBox = document.getElementById('cfgRepsBox');
+    repsBox.innerHTML = [0, 1, 2, 3, 4, 5].map(i => `
+      <input type="text" id="cfgRep-${i}" value="${escapeHtml(appConfig.reps[i] || '')}" placeholder="業務 ${i + 1}"
+        class="border border-slate-300 rounded-lg p-2 text-sm" />
+    `).join('');
+  }
+
+  function toggleSixthCarFields() {
+    const isCar = document.getElementById('cfgSixthMode').value === 'car';
+    document.getElementById('cfgSixthCarFields').classList.toggle('hidden', !isCar);
+  }
+
+  function unlockAdmin() {
+    const val = document.getElementById('adminPinInput').value.trim();
+    if (!val) return showToast('請輸入主管密碼');
+    adminPin = val;
+    document.getElementById('pinGate').classList.add('hidden');
+    document.getElementById('adminPanel').classList.remove('hidden');
+    showToast('已開啟設定介面（儲存時會驗證密碼）');
+  }
+
+  async function saveAdminConfig() {
+    const reps = [0, 1, 2, 3, 4, 5].map(i => document.getElementById('cfgRep-' + i).value.trim() || `業務${i + 1}`);
+    const payload = {
+      action: 'saveConfig',
+      pin: adminPin,
+      newPin: document.getElementById('cfgNewPin').value.trim(),
+      startDate: document.getElementById('cfgStartDate').value,
+      reps,
+      sixthMode: document.getElementById('cfgSixthMode').value,
+      sixthName: document.getElementById('cfgSixthName').value.trim() || '機動試乘車',
+      sixthIsEv: document.getElementById('cfgSixthIsEv').checked
+    };
+
+    const btn = document.getElementById('saveCfgBtn');
+    btn.disabled = true;
+    btn.innerText = '儲存中...';
+
+    try {
+      if (isDemoMode()) {
+        appConfig = {
+          startDate: payload.startDate,
+          reps: payload.reps,
+          sixthMode: payload.sixthMode,
+          sixthName: payload.sixthName,
+          sixthIsEv: payload.sixthIsEv
+        };
+        localStorage.setItem('td_config', JSON.stringify(appConfig));
+        renderAll();
+        showToast('✅ 本機設定已更新');
+      } else {
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.status !== 'ok') throw new Error(data.message);
+        appConfig = data.config;
+        if (payload.newPin) adminPin = payload.newPin;
+        document.getElementById('cfgNewPin').value = '';
+        renderAll();
+        showToast('✅ 設定已同步至雲端');
+      }
+    } catch (err) {
+      alert('儲存失敗：' + err.message);
+      if (err.message.includes('密碼')) {
+        document.getElementById('pinGate').classList.remove('hidden');
+        document.getElementById('adminPanel').classList.add('hidden');
+      }
+    } finally {
+      btn.disabled = false;
+      btn.innerText = '💾 儲存設定並同步雲端';
+    }
+  }
+
+  // --- 共用小工具 ---
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+  }
+
+  function copyText(text, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => fallbackCopy(text, okMsg));
+    } else {
+      fallbackCopy(text, okMsg);
+    }
+  }
+
+  function fallbackCopy(text, okMsg) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast(okMsg);
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.innerText = msg;
+    el.classList.remove('hidden');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+  }
+</script>
+</body>
+</html>
