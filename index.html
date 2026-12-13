@@ -20,7 +20,7 @@
     <div class="max-w-2xl mx-auto px-4 pt-3 pb-2 flex items-center justify-between">
       <div>
         <h1 class="text-lg font-bold tracking-wide">🚗 試乘車輪值與交接評分</h1>
-        <p id="headerSub" class="text-xs text-slate-300">6 週公平循環・不重複對象互評</p>
+        <p class="text-xs text-slate-300">6 週公平循環・異動管理與月報統計</p>
       </div>
       <button onclick="loadData(true)" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 rounded-lg">
         🔄 重新整理
@@ -33,10 +33,18 @@
     </nav>
   </header>
 
-  <!-- 提示橫幅（未設定 GAS_URL 時顯示） -->
+  <!-- 預覽模式提示 -->
   <div id="demoBanner" class="hidden max-w-2xl mx-auto mt-3 px-4">
     <div class="bg-amber-100 border border-amber-400 text-amber-900 text-xs rounded-lg p-3">
-      ⚠️ 尚未填入 GAS 網址，目前為<strong>本機預覽模式</strong>（資料僅暫存於此手機）。填入 <code>GAS_URL</code> 後即同步至 Google 試算表。
+      ⚠️ 尚未填入 GAS 網址，目前為<strong>本機預覽模式</strong>（資料僅暫存於此手機）。
+    </div>
+  </div>
+
+  <!-- 連線異常提示 -->
+  <div id="errorBanner" class="hidden max-w-2xl mx-auto mt-3 px-4">
+    <div class="bg-rose-100 border border-rose-400 text-rose-900 text-xs rounded-lg p-3 flex items-center justify-between gap-2">
+      <span id="errorBannerMsg">無法連線至雲端試算表，請確認 GAS 網址與「所有人」權限。</span>
+      <button onclick="loadData(true)" class="shrink-0 bg-rose-700 text-white px-2.5 py-1 rounded font-bold">重試</button>
     </div>
   </div>
 
@@ -74,35 +82,47 @@
           <span id="rateWeekBadge" class="text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full font-medium"></span>
         </div>
 
-        <!-- 選擇車輛 -->
         <div>
-          <label class="block text-sm font-bold text-slate-700 mb-1">1. 選擇接手的試乘車</label>
-          <select id="rateVehicle" onchange="onVehicleChange()" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white font-medium"></select>
+          <label class="block text-sm font-bold text-slate-700 mb-1.5">交接情境</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btnTypeWeekly" onclick="setHandoverType('每週例行')"
+              class="py-2 rounded-lg font-bold text-xs border-2 border-slate-800 bg-slate-800 text-white">
+              🔄 每週例行交接
+            </button>
+            <button type="button" id="btnTypeMidway" onclick="setHandoverType('中途移出／換車結算')"
+              class="py-2 rounded-lg font-bold text-xs border border-slate-300 bg-white text-slate-600">
+              📦 中途移出／換車結算
+            </button>
+          </div>
+          <input type="hidden" id="val-handoverType" value="每週例行" />
         </div>
 
-        <!-- 自動帶入交接對象 -->
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1">1. 選擇試乘車</label>
+          <select id="rateVehicle" onchange="onVehicleChange()" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white font-medium"></select>
+          <p id="rateVehicleNote" class="hidden mt-1.5 text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-2.5 py-1.5"></p>
+        </div>
+
         <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
           <div class="grid grid-cols-2 gap-2 text-sm">
             <div>
-              <span class="text-xs text-slate-500 block">上週保管人（被評分）</span>
+              <span id="fromRepLabel" class="text-xs text-slate-500 block">上週保管人（被評分）</span>
               <select id="rateFromRep" class="mt-1 w-full border border-slate-300 rounded-md p-1.5 bg-white font-bold text-rose-700 text-sm"></select>
             </div>
             <div>
-              <span class="text-xs text-slate-500 block">本週接手人（評分者）</span>
+              <span id="toRepLabel" class="text-xs text-slate-500 block">本週接手人（評分者）</span>
               <select id="rateToRep" class="mt-1 w-full border border-slate-300 rounded-md p-1.5 bg-white font-bold text-blue-700 text-sm"></select>
             </div>
           </div>
-          <p class="text-[11px] text-slate-500">※ 系統已依本週輪值自動帶入，若當週有臨時調班可手動更改。</p>
+          <p class="text-[11px] text-slate-500">※ 若為臨時調班或主管協助結算驗車，可直接手動更改人選。</p>
         </div>
 
-        <!-- 清潔度 -->
         <div>
           <label class="block text-sm font-bold text-slate-700 mb-1.5">2. 車輛清潔度（外觀與內裝整潔）</label>
           <div id="stars-clean" class="grid grid-cols-5 gap-2"></div>
           <input type="hidden" id="val-clean" value="5" />
         </div>
 
-        <!-- 里程準確度 -->
         <div class="space-y-2">
           <label class="block text-sm font-bold text-slate-700">3. 里程準確度（登記紀錄與儀表板一致）</label>
           <div id="stars-mileage" class="grid grid-cols-5 gap-2"></div>
@@ -111,13 +131,11 @@
             class="w-full border border-slate-300 rounded-lg p-2.5 text-sm" />
         </div>
 
-        <!-- 油量／電量保持度 -->
         <div class="space-y-2">
           <label id="fuelLabel" class="block text-sm font-bold text-slate-700">4. 油量保持度</label>
           <div id="stars-fuel" class="grid grid-cols-5 gap-2"></div>
           <input type="hidden" id="val-fuel" value="5" />
 
-          <!-- 油車選項 -->
           <div id="fuelGasBox">
             <select id="fuelGasSelect" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white">
               <option value="滿油 (4/4)">滿油 (4/4)</option>
@@ -128,7 +146,6 @@
             </select>
           </div>
 
-          <!-- 電車選項 (e-Vitara 或純電第6車自動切換) -->
           <div id="fuelEvBox" class="hidden bg-sky-50 border border-sky-200 rounded-lg p-3">
             <div class="flex justify-between text-sm font-bold text-sky-900 mb-1">
               <span>⚡ 目前電量 (SOC)</span>
@@ -140,7 +157,6 @@
           </div>
         </div>
 
-        <!-- 車體外觀檢查 -->
         <div class="space-y-2">
           <label class="block text-sm font-bold text-slate-700">5. 車體外觀是否損壞</label>
           <div class="grid grid-cols-2 gap-2">
@@ -155,7 +171,6 @@
           </div>
           <input type="hidden" id="val-exterior" value="正常" />
 
-          <!-- 異常明細與拍照 -->
           <div id="damageBox" class="hidden bg-rose-50 border border-rose-300 rounded-lg p-3 space-y-2.5">
             <label class="block text-xs font-bold text-rose-800">請說明損傷位置與狀況（必填）：</label>
             <textarea id="damageNote" rows="2" placeholder="例如：右前保桿下緣新增 5 公分擦傷"
@@ -175,18 +190,80 @@
       </form>
     </section>
 
-    <!-- ==================== 分頁 3：看板與設定 ==================== -->
+    <!-- ==================== 分頁 3：看板、月報與設定 ==================== -->
     <section id="view-admin" class="hidden space-y-4">
-      <!-- 排行榜 -->
+
+      <!-- 月份篩選與報表匯出列 -->
+      <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-200 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <h2 class="font-bold text-base text-slate-900">📊 月報篩選與匯出</h2>
+          <select id="monthFilter" onchange="onMonthChange()"
+            class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-bold bg-slate-50 text-slate-800">
+          </select>
+        </div>
+
+        <!-- 4 格 KPI 匯總卡 -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-500">驗車筆數</div>
+            <div id="kpiTotal" class="text-lg font-extrabold text-slate-900 mt-0.5">0</div>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+            <div class="text-[11px] text-amber-800">全所均分</div>
+            <div id="kpiAvg" class="text-lg font-extrabold text-amber-700 mt-0.5">-</div>
+          </div>
+          <div class="bg-orange-50 border border-orange-200 rounded-lg p-2.5">
+            <div class="text-[11px] text-orange-800">低分警示</div>
+            <div id="kpiLow" class="text-lg font-extrabold text-orange-700 mt-0.5">0</div>
+          </div>
+          <div class="bg-rose-50 border border-rose-200 rounded-lg p-2.5">
+            <div class="text-[11px] text-rose-800">外觀異常</div>
+            <div id="kpiDamage" class="text-lg font-extrabold text-rose-700 mt-0.5">0</div>
+          </div>
+        </div>
+
+        <!-- 匯出與分享按鈕 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+          <button onclick="exportDetailCsv()"
+            class="py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg">
+            📥 匯出明細 CSV
+          </button>
+          <button onclick="exportSummaryCsv()"
+            class="py-2 px-3 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg">
+            📊 匯出業務統計 CSV
+          </button>
+          <button onclick="copyMonthlyLineSummary()"
+            class="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg">
+            📋 複製 LINE 月報摘要
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-400">
+          ※ 低分定義：綜合均分 &lt; 4.0 或任一單項 ≤ 3★。若在 LINE 內建瀏覽器無法下載 CSV，請改用 Chrome／Safari 開啟，或使用「複製 LINE 月報摘要」。
+        </p>
+      </div>
+
+      <!-- 低分與車損異常匯總清單 -->
       <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-200">
-        <h2 class="font-bold text-base text-slate-900 mb-3">🏆 業務保管評分統計</h2>
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-base text-slate-900">🚨 低分／車損異常匯總</h2>
+          <span id="alertCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0 件</span>
+        </div>
+        <div id="alertList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- 業務保管評分統計排行榜 -->
+      <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-base text-slate-900">🏆 業務保管評分統計</h2>
+          <span id="boardMonthLabel" class="text-xs text-slate-500 font-medium"></span>
+        </div>
         <div id="leaderboard" class="space-y-2 text-sm"></div>
       </div>
 
-      <!-- 最近交接紀錄 -->
+      <!-- 交接明細紀錄 -->
       <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-200">
         <div class="flex items-center justify-between mb-3">
-          <h2 class="font-bold text-base text-slate-900">📋 最近交接紀錄</h2>
+          <h2 class="font-bold text-base text-slate-900">📋 交接評分明細</h2>
           <span id="recordCount" class="text-xs text-slate-500"></span>
         </div>
         <div id="historyList" class="space-y-2.5"></div>
@@ -194,7 +271,7 @@
 
       <!-- 主管設定區 -->
       <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-200 space-y-3">
-        <h2 class="font-bold text-base text-slate-900">⚙️ 主管排班與機動車設定</h2>
+        <h2 class="font-bold text-base text-slate-900">⚙️ 主管排班與車輛異動設定</h2>
 
         <div id="pinGate" class="flex gap-2">
           <input type="password" id="adminPinInput" placeholder="輸入主管密碼（預設 8888）"
@@ -202,31 +279,25 @@
           <button onclick="unlockAdmin()" class="px-4 py-2 bg-slate-900 text-white text-sm font-bold rounded-lg">解鎖</button>
         </div>
 
-        <div id="adminPanel" class="hidden space-y-4 pt-2 border-t">
+        <div id="adminPanel" class="hidden space-y-5 pt-2 border-t">
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">第 1 週起始日（建議選星期一）</label>
             <input type="date" id="cfgStartDate" class="w-full border border-slate-300 rounded-lg p-2 text-sm" />
           </div>
 
           <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">6 位業務姓名（固定 6 格輪值）</label>
+            <label class="block text-xs font-bold text-slate-600 mb-1">6 位業務姓名（固定 6 格公平輪值）</label>
             <div id="cfgRepsBox" class="grid grid-cols-2 gap-2"></div>
           </div>
 
-          <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2.5">
-            <label class="block text-xs font-bold text-amber-900">第 6 個任務位模式（機動切換）</label>
-            <select id="cfgSixthMode" onchange="toggleSixthCarFields()" class="w-full border border-amber-300 rounded-lg p-2 text-sm bg-white">
-              <option value="fuel">⛽ 5 台試乘車 ＋ 試乘車加油／充電總管</option>
-              <option value="car">🚗 6 台試乘車（啟用不定時加入的機動試乘車）</option>
-            </select>
-            <div id="cfgSixthCarFields" class="hidden space-y-2">
-              <input type="text" id="cfgSixthName" placeholder="輸入第 6 台機動車型（例如：Ignis / Vitara）"
-                class="w-full border border-amber-300 rounded-lg p-2 text-sm bg-white" />
-              <label class="flex items-center gap-2 text-sm text-amber-900">
-                <input type="checkbox" id="cfgSixthIsEv" class="w-4 h-4" />
-                這台機動試乘車為「純電車」（評分切換為電量 SOC%）
-              </label>
+          <div class="space-y-2.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-800">🚗 6 個輪值車位管理（可隨時更換車型、移出暫停或啟用機動車）</label>
+              <p class="text-[11px] text-slate-500 mt-0.5">
+                修改任何車位都<strong>不會打亂 6 週輪值順序</strong>，舊評分也會保留，並自動留存至試算表「車輛異動紀錄」。
+              </p>
             </div>
+            <div id="cfgSlotsBox" class="space-y-3"></div>
           </div>
 
           <div>
@@ -235,7 +306,7 @@
           </div>
 
           <button onclick="saveAdminConfig()" id="saveCfgBtn"
-            class="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-lg shadow-sm">
+            class="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-sm">
             💾 儲存設定並同步雲端
           </button>
         </div>
@@ -243,7 +314,7 @@
     </section>
   </main>
 
-  <!-- 送出成功彈窗（一鍵複製 LINE 回報） -->
+  <!-- 送出成功彈窗 -->
   <div id="successModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
       <div class="text-center">
@@ -268,40 +339,55 @@
 
 <script>
   // ==========================================================
-  // 【必填】請將步驟一部署完成的 Google Apps Script 網址貼在單引號內
+  // 【必填】請將 Apps Script「網頁應用程式 (/exec)」網址貼在單引號內
   // ==========================================================
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbxRnpkSSqOGiJ_MPWlbFYQqS0FG6uuLSS_r2s1PqXBOuB9mCUv-4jCgpniG4WDxnMOOgA/exec';
 
-  // 固定 5 台試乘車
-  const FIXED_CARS = [
-    { name: 'Carry', isEv: false },
-    { name: 'Swift', isEv: false },
-    { name: 'Jimny', isEv: false },
-    { name: 'e-Vitara', isEv: true },
-    { name: 'S-Cross', isEv: false }
+  const DEFAULT_SLOTS = [
+    { name: 'Carry', type: 'car', isEv: false, note: '' },
+    { name: 'Swift', type: 'car', isEv: false, note: '' },
+    { name: 'Jimny', type: 'car', isEv: false, note: '' },
+    { name: 'e-Vitara', type: 'car', isEv: true, note: '' },
+    { name: 'S-Cross', type: 'car', isEv: false, note: '' },
+    { name: '試乘車加油／充電總管', type: 'task', isEv: false, note: '' }
   ];
 
-  // 6 週不重複交接對象偏移序列（每人輪完 6 格且每次接手對象皆不同）
+  // 6 週不重複交接對象偏移序列
   const SHIFTS = [0, 1, 5, 2, 4, 3];
 
   let appConfig = {
     startDate: '2026-12-07',
     reps: ['業務A', '業務B', '業務C', '業務D', '業務E', '業務F'],
-    sixthMode: 'fuel',
-    sixthName: '機動試乘車',
-    sixthIsEv: false
+    slots: DEFAULT_SLOTS.map(s => ({ ...s }))
   };
   let appRecords = [];
   let currentWeekOffset = 0;
+  let selectedMonth = 'all';
   let adminPin = '';
   let compressedPhotoBase64 = '';
   let lastReceiptText = '';
 
   const isDemoMode = () => !GAS_URL || GAS_URL.includes('請貼上');
 
-  // --- 日期與輪值計算工具 ---
+  function normalizeSlots(cfg) {
+    if (cfg && Array.isArray(cfg.slots) && cfg.slots.length === 6) {
+      return cfg.slots.map((s, idx) => ({
+        name: String((s && s.name) || DEFAULT_SLOTS[idx].name),
+        type: ['car', 'task', 'paused'].includes(s && s.type) ? s.type : 'car',
+        isEv: Boolean(s && s.isEv),
+        note: String((s && s.note) || '')
+      }));
+    }
+    const base = DEFAULT_SLOTS.map(s => ({ ...s }));
+    if (cfg && cfg.sixthMode === 'car') {
+      base[5] = { name: cfg.sixthName || '機動試乘車', type: 'car', isEv: Boolean(cfg.sixthIsEv), note: '' };
+    }
+    return base;
+  }
+
+  // --- 日期與輪值計算 ---
   function parseLocalDate(str) {
-    const [y, m, d] = str.split('-').map(Number);
+    const [y, m, d] = (str || '2026-12-07').split('-').map(Number);
     return new Date(y, m - 1, d);
   }
   function formatDate(d) {
@@ -313,12 +399,11 @@
   function getMondayOf(date) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const day = d.getDay();
-    const diff = day === 0 ? -6 : 1 - day;
-    d.setDate(d.getDate() + diff);
+    d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
     return d;
   }
   function getWeekInfo(offset) {
-    const startMon = getMondayOf(parseLocalDate(appConfig.startDate || '2026-12-07'));
+    const startMon = getMondayOf(parseLocalDate(appConfig.startDate));
     const todayMon = getMondayOf(new Date());
     const targetMon = new Date(todayMon);
     targetMon.setDate(targetMon.getDate() + offset * 7);
@@ -333,18 +418,12 @@
       rangeLabel: `${formatDate(targetMon).slice(5)} (一) ～ ${formatDate(targetSun).slice(5)} (日)`
     };
   }
-  function getSlots() {
-    const sixth = appConfig.sixthMode === 'car'
-      ? { name: appConfig.sixthName || '機動試乘車', isEv: Boolean(appConfig.sixthIsEv), isTask: false }
-      : { name: '試乘車加油／充電總管', isEv: false, isTask: true };
-    return [...FIXED_CARS.map(c => ({ ...c, isTask: false })), sixth];
-  }
   function getRepIndex(weekNum, slotIdx) {
     const shift = SHIFTS[((weekNum % 6) + 6) % 6];
     return (slotIdx + shift) % 6;
   }
   function getAssignments(weekNum) {
-    const slots = getSlots();
+    const slots = normalizeSlots(appConfig);
     return slots.map((slot, idx) => ({
       slotIdx: idx,
       ...slot,
@@ -353,7 +432,27 @@
     }));
   }
 
-  // --- 初始化與載入資料 ---
+  // --- 月份與低分判斷工具 ---
+  function getRecordMonth(r) {
+    if (r.weekKey && /^\d{4}-\d{2}/.test(r.weekKey)) return r.weekKey.slice(0, 7);
+    if (r.timestamp) {
+      const m = String(r.timestamp).match(/(\d{4})[-\/](\d{1,2})/);
+      if (m) return `${m[1]}-${m[2].padStart(2, '0')}`;
+    }
+    return '';
+  }
+  function isLowScore(r) {
+    return Number(r.avg) < 4 || Number(r.clean) <= 3 || Number(r.mileage) <= 3 || Number(r.fuel) <= 3;
+  }
+  function getFilteredRecords() {
+    if (selectedMonth === 'all') return appRecords;
+    return appRecords.filter(r => getRecordMonth(r) === selectedMonth);
+  }
+  function getSelectedMonthLabel() {
+    return selectedMonth === 'all' ? '全部月份' : `${selectedMonth} 月份`;
+  }
+
+  // --- 初始化 ---
   window.addEventListener('DOMContentLoaded', () => {
     renderStarButtons('clean', 5);
     renderStarButtons('mileage', 5);
@@ -361,55 +460,70 @@
     if (isDemoMode()) {
       document.getElementById('demoBanner').classList.remove('hidden');
     }
+    const cachedCfg = localStorage.getItem('td_config_v2');
+    const cachedRec = localStorage.getItem('td_records_v2');
+    if (cachedCfg) {
+      try { appConfig = JSON.parse(cachedCfg); appConfig.slots = normalizeSlots(appConfig); } catch {}
+    }
+    if (cachedRec) {
+      try { appRecords = JSON.parse(cachedRec); } catch {}
+    }
+    renderAll();
     loadData(false);
   });
 
   async function loadData(showNotify) {
+    document.getElementById('errorBanner').classList.add('hidden');
     if (isDemoMode()) {
-      const savedCfg = localStorage.getItem('td_config');
-      const savedRec = localStorage.getItem('td_records');
-      if (savedCfg) appConfig = JSON.parse(savedCfg);
-      if (savedRec) appRecords = JSON.parse(savedRec);
       renderAll();
       if (showNotify) showToast('已重新載入本機預覽資料');
       return;
     }
     try {
-      showToast('正在同步雲端資料...');
-      const res = await fetch(GAS_URL);
-      const data = await res.json();
+      if (showNotify) showToast('正在同步雲端資料...');
+      const res = await fetch(GAS_URL, { redirect: 'follow' });
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error('回傳非 JSON（請確認 GAS 網址結尾為 /exec 且部署權限設為「所有人」）');
+      }
       if (data.status === 'ok') {
         appConfig = data.config;
+        appConfig.slots = normalizeSlots(appConfig);
         appRecords = data.records || [];
+        localStorage.setItem('td_config_v2', JSON.stringify(appConfig));
+        localStorage.setItem('td_records_v2', JSON.stringify(appRecords));
         renderAll();
         if (showNotify) showToast('✅ 雲端資料已更新');
       } else {
-        showToast('讀取失敗：' + data.message);
+        throw new Error(data.message || '後端回傳錯誤');
       }
     } catch (err) {
-      showToast('連線異常，請檢查網路或 GAS 權限');
+      document.getElementById('errorBannerMsg').innerText = '雲端同步失敗：' + err.message;
+      document.getElementById('errorBanner').classList.remove('hidden');
+      renderAll();
     }
   }
 
   function renderAll() {
     renderRoster();
     populateRateForm();
-    renderLeaderboard();
-    renderHistory();
+    renderMonthFilter();
+    renderAnalytics();
     fillAdminFields();
   }
 
-  // --- 分頁切換 ---
   function switchTab(tab) {
     ['roster', 'rate', 'admin'].forEach(t => {
       document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
-      const btn = document.getElementById('tab-' + t);
-      btn.className = 'py-2.5 ' + (t === tab ? 'tab-active' : 'tab-idle');
+      document.getElementById('tab-' + t).className = 'py-2.5 ' + (t === tab ? 'tab-active' : 'tab-idle');
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // --- 分頁 1：輪值表 ---
+  // --- 分頁 1：本週輪值 ---
   function changeWeek(delta) { currentWeekOffset += delta; renderRoster(); populateRateForm(); }
   function jumpToday() { currentWeekOffset = 0; renderRoster(); populateRateForm(); }
 
@@ -420,37 +534,66 @@
       `6 週循環第 ${info.cycleWeek} 週` + (currentWeekOffset === 0 ? '（本週）' : '');
 
     const assignments = getAssignments(info.weekNum);
-    const listEl = document.getElementById('rosterList');
-    listEl.innerHTML = assignments.map(item => {
+    document.getElementById('rosterList').innerHTML = assignments.map(item => {
       const rated = appRecords.find(r => r.weekKey === info.weekKey && r.vehicle === item.name);
-      const badge = item.isTask
-        ? '<span class="text-[11px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold">⛽ 全所後勤任務</span>'
-        : item.isEv
-          ? '<span class="text-[11px] bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full font-bold">⚡ 純電試乘車</span>'
-          : '<span class="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-bold">⛽ 燃油試乘車</span>';
 
-      const statusHtml = item.isTask
-        ? '<span class="text-xs text-slate-500">負責各車加油／充電與胎壓巡檢</span>'
-        : rated
-          ? `<span class="text-xs font-bold ${rated.exterior === '有異常' ? 'text-rose-600' : 'text-emerald-600'}">
-               ${rated.exterior === '有異常' ? '⚠️ 已評分（外觀異常）' : '✅ 已完成交接評分'}・均分 ${rated.avg}
-             </span>`
-          : `<button onclick="goRateVehicle('${escapeHtml(item.name)}')"
-               class="text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg">
-               前往交接評分 →
-             </button>`;
+      let badge = '';
+      if (item.type === 'paused') {
+        badge = '<span class="text-[11px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-bold">⏸️ 已移出／暫停</span>';
+      } else if (item.type === 'task') {
+        badge = '<span class="text-[11px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold">⛽ 全所後勤任務</span>';
+      } else if (item.isEv) {
+        badge = '<span class="text-[11px] bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full font-bold">⚡ 純電試乘車</span>';
+      } else {
+        badge = '<span class="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-bold">⛽ 燃油試乘車</span>';
+      }
+
+      let statusHtml = '';
+      if (item.type === 'task') {
+        statusHtml = '<span class="text-xs text-slate-500">負責各車加油／充電與巡檢支援</span>';
+      } else if (item.type === 'paused') {
+        statusHtml = `
+          <div class="w-full flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-500">本週免例行交接評分</span>
+            <button onclick="goRateVehicle('${escapeHtml(item.name)}', true)"
+              class="text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-700 px-2.5 py-1 rounded-lg">
+              📦 補登移出結算
+            </button>
+          </div>`;
+      } else if (rated) {
+        statusHtml = `
+          <div class="w-full flex items-center justify-between gap-2">
+            <span class="text-xs font-bold ${rated.exterior === '有異常' ? 'text-rose-600' : 'text-emerald-600'}">
+              ${rated.exterior === '有異常' ? '⚠️ 已評分（外觀異常）' : '✅ 已完成評分'}・均分 ${rated.avg}
+            </span>
+            <button onclick="goRateVehicle('${escapeHtml(item.name)}', true)"
+              class="text-[11px] text-slate-500 underline">中途換車結算</button>
+          </div>`;
+      } else {
+        statusHtml = `
+          <button onclick="goRateVehicle('${escapeHtml(item.name)}', false)"
+            class="text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg">
+            前往交接評分 →
+          </button>`;
+      }
+
+      const cardStyle = item.type === 'paused'
+        ? 'border-dashed border-slate-300 bg-slate-100/80 opacity-85'
+        : (rated && rated.exterior === '有異常' ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200 bg-white');
 
       return `
-        <div class="bg-white rounded-xl shadow-sm p-4 border ${rated && rated.exterior === '有異常' ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'}">
+        <div class="rounded-xl shadow-sm p-4 border ${cardStyle}">
           <div class="flex items-center justify-between gap-2 mb-2">
-            <div class="flex items-center gap-2">
-              <span class="text-base font-extrabold text-slate-900">${escapeHtml(item.name)}</span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] font-bold text-slate-400">#${item.slotIdx + 1}</span>
+              <span class="text-base font-extrabold ${item.type === 'paused' ? 'text-slate-500 line-through' : 'text-slate-900'}">${escapeHtml(item.name)}</span>
               ${badge}
             </div>
           </div>
-          <div class="flex items-center justify-between text-sm bg-slate-50 rounded-lg px-3 py-2 border border-slate-100">
+          ${item.note ? `<div class="mb-2 text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-md px-2.5 py-1.5">📌 異動備註：${escapeHtml(item.note)}</div>` : ''}
+          <div class="flex items-center justify-between text-sm bg-white/80 rounded-lg px-3 py-2 border border-slate-100">
             <div>
-              <span class="text-xs text-slate-500">本週負責：</span>
+              <span class="text-xs text-slate-500">本週輪值：</span>
               <span class="font-bold text-blue-700 text-base">${escapeHtml(item.toRep)}</span>
             </div>
             <div class="text-xs text-slate-500">
@@ -463,8 +606,9 @@
     }).join('');
   }
 
-  function goRateVehicle(vehicleName) {
+  function goRateVehicle(vehicleName, isMidway) {
     populateRateForm(vehicleName);
+    setHandoverType(isMidway ? '中途移出／換車結算' : '每週例行');
     switchTab('rate');
   }
 
@@ -477,23 +621,36 @@
       `------------------------`
     ];
     assignments.forEach(a => {
-      if (a.isTask) {
-        lines.push(`⛽ ${a.name}：${a.toRep}`);
+      const noteTxt = a.note ? `〔${a.note}〕` : '';
+      if (a.type === 'paused') {
+        lines.push(`⏸️ ${a.name}（已移出）：${a.toRep} ${noteTxt || '（本週免驗車）'}`);
+      } else if (a.type === 'task') {
+        lines.push(`⛽ ${a.name}：${a.toRep} ${noteTxt}`);
       } else {
         const icon = a.isEv ? '⚡' : '🚙';
-        lines.push(`${icon} ${a.name}：${a.toRep}（向 ${a.fromRep} 接手）`);
+        lines.push(`${icon} ${a.name}：${a.toRep}（向 ${a.fromRep} 接手）${noteTxt}`);
       }
     });
     lines.push(`------------------------`);
-    if (appConfig.sixthMode === 'car') {
-      lines.push(`※ 本週機動第 6 台車啟用，各車油／電由保管人自理。`);
-    }
     lines.push(`請各位交接完成後點連結填寫驗車評分：`);
-    lines.push(window.location.href);
+    lines.push(window.location.href.split('?')[0]);
     copyText(lines.join('\n'), '✅ 已複製本週 LINE 輪值公告！');
   }
 
   // --- 分頁 2：交接評分 ---
+  function setHandoverType(type) {
+    document.getElementById('val-handoverType').value = type;
+    const isMidway = type === '中途移出／換車結算';
+    document.getElementById('btnTypeWeekly').className = isMidway
+      ? 'py-2 rounded-lg font-bold text-xs border border-slate-300 bg-white text-slate-600'
+      : 'py-2 rounded-lg font-bold text-xs border-2 border-slate-800 bg-slate-800 text-white';
+    document.getElementById('btnTypeMidway').className = isMidway
+      ? 'py-2 rounded-lg font-bold text-xs border-2 border-amber-600 bg-amber-500 text-white'
+      : 'py-2 rounded-lg font-bold text-xs border border-slate-300 bg-white text-slate-600';
+    document.getElementById('fromRepLabel').innerText = isMidway ? '原保管人（被評分）' : '上週保管人（被評分）';
+    document.getElementById('toRepLabel').innerText = isMidway ? '驗收人（評分者）' : '本週接手人（評分者）';
+  }
+
   function renderStarButtons(key, activeVal) {
     const box = document.getElementById('stars-' + key);
     document.getElementById('val-' + key).value = activeVal;
@@ -510,13 +667,22 @@
   function populateRateForm(preselectVehicle) {
     const info = getWeekInfo(currentWeekOffset);
     document.getElementById('rateWeekBadge').innerText = info.rangeLabel;
-    const cars = getAssignments(info.weekNum).filter(a => !a.isTask);
+    const all = getAssignments(info.weekNum);
+    const activeCars = all.filter(a => a.type === 'car');
+    const pausedCars = all.filter(a => a.type === 'paused');
 
     const vSel = document.getElementById('rateVehicle');
-    vSel.innerHTML = cars.map(c =>
+    let html = activeCars.map(c =>
       `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}${c.isEv ? ' (純電)' : ''}</option>`
     ).join('');
-    if (preselectVehicle && cars.some(c => c.name === preselectVehicle)) {
+    if (pausedCars.length) {
+      html += pausedCars.map(c =>
+        `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}（已移出－結算補登）</option>`
+      ).join('');
+    }
+    vSel.innerHTML = html || '<option value="">目前無可評分車輛</option>';
+
+    if (preselectVehicle && all.some(c => c.name === preselectVehicle && c.type !== 'task')) {
       vSel.value = preselectVehicle;
     }
 
@@ -535,6 +701,14 @@
 
     document.getElementById('rateFromRep').value = item.fromRep;
     document.getElementById('rateToRep').value = item.toRep;
+
+    const noteEl = document.getElementById('rateVehicleNote');
+    if (item.note) {
+      noteEl.innerText = '📌 車輛異動備註：' + item.note;
+      noteEl.classList.remove('hidden');
+    } else {
+      noteEl.classList.add('hidden');
+    }
 
     const isEv = item.isEv;
     document.getElementById('fuelLabel').innerText = isEv ? '4. 電量保持度（純電 SOC）' : '4. 油量保持度';
@@ -582,8 +756,10 @@
     e.preventDefault();
     const info = getWeekInfo(currentWeekOffset);
     const vName = document.getElementById('rateVehicle').value;
+    if (!vName) return alert('請先選擇試乘車');
     const item = getAssignments(info.weekNum).find(a => a.name === vName);
     const isEv = item ? item.isEv : false;
+    const handoverType = document.getElementById('val-handoverType').value;
 
     const payload = {
       action: 'submitRating',
@@ -601,7 +777,8 @@
         : document.getElementById('fuelGasSelect').value,
       exterior: document.getElementById('val-exterior').value,
       damageNote: document.getElementById('damageNote').value.trim(),
-      photoBase64: document.getElementById('val-exterior').value === '有異常' ? compressedPhotoBase64 : ''
+      photoBase64: document.getElementById('val-exterior').value === '有異常' ? compressedPhotoBase64 : '',
+      handoverType
     };
 
     const btn = document.getElementById('submitBtn');
@@ -619,7 +796,7 @@
           photoUrl: ''
         };
         appRecords.unshift(savedRecord);
-        localStorage.setItem('td_records', JSON.stringify(appRecords));
+        localStorage.setItem('td_records_v2', JSON.stringify(appRecords));
       } else {
         const res = await fetch(GAS_URL, {
           method: 'POST',
@@ -630,11 +807,14 @@
         if (data.status !== 'ok') throw new Error(data.message);
         savedRecord = data.record;
         appRecords.unshift(savedRecord);
+        localStorage.setItem('td_records_v2', JSON.stringify(appRecords));
       }
 
-      // 產生 LINE 交接回報文案
+      const titleLine = savedRecord.handoverType === '中途移出／換車結算'
+        ? '📦【試乘車中途移出／換車結算回報】'
+        : '📝【試乘車交接驗車回報】';
       const lines = [
-        `📝【試乘車交接驗車回報】`,
+        titleLine,
         `🚗 車輛：${savedRecord.vehicle}（${savedRecord.odometer} km）`,
         `🤝 交接：${savedRecord.fromRep} ➜ ${savedRecord.toRep}`,
         `✨ 清潔度：${savedRecord.clean}★`,
@@ -651,8 +831,8 @@
       document.getElementById('lineReceiptPreview').innerText = lastReceiptText;
       document.getElementById('successModal').classList.remove('hidden');
 
-      // 重置表單
       document.getElementById('rateForm').reset();
+      setHandoverType('每週例行');
       renderStarButtons('clean', 5);
       renderStarButtons('mileage', 5);
       renderStarButtons('fuel', 5);
@@ -671,83 +851,350 @@
   function copyLineReceipt() { copyText(lastReceiptText, '✅ 已複製 LINE 回報文字！'); }
   function closeSuccessModal() { document.getElementById('successModal').classList.add('hidden'); switchTab('roster'); }
 
-  // --- 分頁 3：看板與設定 ---
-  function renderLeaderboard() {
-    const stats = {};
-    appConfig.reps.forEach(r => stats[r] = { rep: r, count: 0, sum: 0, damages: 0 });
+  // --- 分頁 3：月份篩選、異常匯總、排行與 CSV 匯出 ---
+  function renderMonthFilter() {
+    const monthSet = new Set();
+    const curMonth = formatDate(new Date()).slice(0, 7);
+    monthSet.add(curMonth);
     appRecords.forEach(r => {
-      if (!stats[r.fromRep]) stats[r.fromRep] = { rep: r.fromRep, count: 0, sum: 0, damages: 0 };
-      stats[r.fromRep].count += 1;
-      stats[r.fromRep].sum += Number(r.avg || 0);
-      if (r.exterior === '有異常') stats[r.fromRep].damages += 1;
+      const m = getRecordMonth(r);
+      if (m) monthSet.add(m);
+    });
+    const months = Array.from(monthSet).sort().reverse();
+    if (selectedMonth !== 'all' && !months.includes(selectedMonth)) {
+      selectedMonth = 'all';
+    }
+    const sel = document.getElementById('monthFilter');
+    sel.innerHTML = `<option value="all">全部月份 (${appRecords.length} 筆)</option>` +
+      months.map(m => {
+        const cnt = appRecords.filter(r => getRecordMonth(r) === m).length;
+        return `<option value="${m}">${m} 月（${cnt} 筆）</option>`;
+      }).join('');
+    sel.value = selectedMonth;
+  }
+
+  function onMonthChange() {
+    selectedMonth = document.getElementById('monthFilter').value;
+    renderAnalytics();
+  }
+
+  function computeRepStats(records) {
+    const stats = {};
+    appConfig.reps.forEach(r => {
+      stats[r] = { rep: r, count: 0, sum: 0, cleanSum: 0, mileageSum: 0, fuelSum: 0, lowCount: 0, damages: 0 };
+    });
+    records.forEach(r => {
+      if (!stats[r.fromRep]) {
+        stats[r.fromRep] = { rep: r.fromRep, count: 0, sum: 0, cleanSum: 0, mileageSum: 0, fuelSum: 0, lowCount: 0, damages: 0 };
+      }
+      const s = stats[r.fromRep];
+      s.count += 1;
+      s.sum += Number(r.avg || 0);
+      s.cleanSum += Number(r.clean || 0);
+      s.mileageSum += Number(r.mileage || 0);
+      s.fuelSum += Number(r.fuel || 0);
+      if (isLowScore(r)) s.lowCount += 1;
+      if (r.exterior === '有異常') s.damages += 1;
     });
 
-    const ranked = Object.values(stats).map(s => ({
+    return Object.values(stats).map(s => ({
       ...s,
-      avg: s.count ? Number((s.sum / s.count).toFixed(2)) : 0
-    })).sort((a, b) => b.avg - a.avg || a.damages - b.damages);
-
-    document.getElementById('leaderboard').innerHTML = ranked.map((s, idx) => `
-      <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-        <div class="flex items-center gap-2">
-          <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${idx === 0 && s.count ? 'bg-amber-400 text-slate-900' : 'bg-slate-200 text-slate-700'}">
-            ${idx + 1}
-          </span>
-          <span class="font-bold text-slate-800">${escapeHtml(s.rep)}</span>
-          <span class="text-xs text-slate-500">(${s.count} 次受評)</span>
-        </div>
-        <div class="flex items-center gap-2">
-          ${s.damages > 0 ? `<span class="text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-bold">異常 ${s.damages}</span>` : ''}
-          <span class="font-extrabold text-slate-900">${s.count ? s.avg + ' ★' : '尚無資料'}</span>
-        </div>
-      </div>
-    `).join('');
+      avg: s.count ? Number((s.sum / s.count).toFixed(2)) : 0,
+      cleanAvg: s.count ? Number((s.cleanSum / s.count).toFixed(1)) : 0,
+      mileageAvg: s.count ? Number((s.mileageSum / s.count).toFixed(1)) : 0,
+      fuelAvg: s.count ? Number((s.fuelSum / s.count).toFixed(1)) : 0
+    })).sort((a, b) => {
+      if (b.count === 0 && a.count > 0) return -1;
+      if (a.count === 0 && b.count > 0) return 1;
+      return b.avg - a.avg || a.damages - b.damages || a.lowCount - b.lowCount;
+    });
   }
 
-  function renderHistory() {
-    document.getElementById('recordCount').innerText = `共 ${appRecords.length} 筆`;
+  function renderAnalytics() {
+    const records = getFilteredRecords();
+    const lowRecords = records.filter(r => isLowScore(r));
+    const dmgRecords = records.filter(r => r.exterior === '有異常');
+    const alertRecords = records.filter(r => isLowScore(r) || r.exterior === '有異常');
+
+    // KPI 卡片
+    document.getElementById('kpiTotal').innerText = records.length;
+    const totalAvg = records.length
+      ? (records.reduce((acc, r) => acc + Number(r.avg || 0), 0) / records.length).toFixed(2)
+      : '-';
+    document.getElementById('kpiAvg').innerText = records.length ? totalAvg + ' ★' : '-';
+    document.getElementById('kpiLow').innerText = lowRecords.length;
+    document.getElementById('kpiDamage').innerText = dmgRecords.length;
+
+    // 異常清單
+    const alertBadge = document.getElementById('alertCountBadge');
+    alertBadge.innerText = `${alertRecords.length} 件`;
+    alertBadge.className = alertRecords.length > 0
+      ? 'text-xs font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700'
+      : 'text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+
+    const alertBox = document.getElementById('alertList');
+    if (!alertRecords.length) {
+      alertBox.innerHTML = '<div class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-center font-medium">✅ 本區間無低分或車體異常紀錄</div>';
+    } else {
+      alertBox.innerHTML = alertRecords.map(r => {
+        const hasDmg = r.exterior === '有異常';
+        const hasLow = isLowScore(r);
+        const lowTags = [];
+        if (Number(r.clean) <= 3) lowTags.push(`清潔 ${r.clean}★`);
+        if (Number(r.mileage) <= 3) lowTags.push(`里程 ${r.mileage}★`);
+        if (Number(r.fuel) <= 3) lowTags.push(`${r.powerType === '純電' ? '電量' : '油量'} ${r.fuel}★`);
+        return `
+          <div class="rounded-lg p-3 border text-xs space-y-1 ${hasDmg ? 'bg-rose-50 border-rose-300' : 'bg-orange-50 border-orange-300'}">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="font-bold text-slate-900">
+                ${hasDmg ? '<span class="bg-rose-600 text-white px-1.5 py-0.5 rounded text-[10px] mr-1">車損異常</span>' : ''}
+                ${hasLow ? '<span class="bg-orange-500 text-white px-1.5 py-0.5 rounded text-[10px] mr-1">低分警示</span>' : ''}
+                ${escapeHtml(r.vehicle)}・保管人 <span class="text-rose-700">${escapeHtml(r.fromRep)}</span>
+              </div>
+              <span class="font-bold text-slate-700">均分 ${r.avg} ★</span>
+            </div>
+            ${hasLow ? `<div class="text-orange-900">📉 偏低項目：${lowTags.length ? lowTags.join('、') : `綜合均分 ${r.avg} 分`}（驗收人：${escapeHtml(r.toRep)}）</div>` : ''}
+            ${hasDmg ? `
+              <div class="text-rose-800 font-semibold">
+                ⚠️ 外觀說明：${escapeHtml(r.damageNote || '未填寫說明')}
+                ${r.photoUrl ? `<a href="${escapeHtml(r.photoUrl)}" target="_blank" class="underline ml-2 text-blue-700">📷 查看照片</a>` : ''}
+              </div>` : ''}
+            <div class="text-[11px] text-slate-500">週次 ${escapeHtml(r.weekKey)}・提交於 ${escapeHtml(r.timestamp)}</div>
+          </div>`;
+      }).join('');
+    }
+
+    // 業務排行
+    document.getElementById('boardMonthLabel').innerText = getSelectedMonthLabel();
+    const ranked = computeRepStats(records);
+    document.getElementById('leaderboard').innerHTML = ranked.map((s, idx) => `
+      <div class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${idx === 0 && s.count ? 'bg-amber-400 text-slate-900' : 'bg-slate-200 text-slate-700'}">
+              ${idx + 1}
+            </span>
+            <span class="font-bold text-slate-800">${escapeHtml(s.rep)}</span>
+            <span class="text-xs text-slate-500">(${s.count} 次)</span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap justify-end">
+            ${s.damages > 0 ? `<span class="text-[11px] bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-bold">車損 ${s.damages}</span>` : ''}
+            ${s.lowCount > 0 ? `<span class="text-[11px] bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full font-bold">低分 ${s.lowCount}</span>` : ''}
+            <span class="font-extrabold text-slate-900">${s.count ? s.avg + ' ★' : '無資料'}</span>
+          </div>
+        </div>
+        ${s.count ? `
+          <div class="text-[11px] text-slate-500 pl-8">
+            清潔 ${s.cleanAvg}★ ｜ 里程 ${s.mileageAvg}★ ｜ 油電 ${s.fuelAvg}★
+          </div>` : ''}
+      </div>
+    `).join('');
+
+    // 交接明細紀錄
+    document.getElementById('recordCount').innerText = `${getSelectedMonthLabel()}・共 ${records.length} 筆`;
     const box = document.getElementById('historyList');
-    if (!appRecords.length) {
-      box.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">目前還沒有交接評分紀錄</p>';
+    if (!records.length) {
+      box.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">此月份尚無交接評分紀錄</p>';
       return;
     }
-    box.innerHTML = appRecords.slice(0, 30).map(r => `
-      <div class="rounded-lg p-3 border text-xs space-y-1 ${r.exterior === '有異常' ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'}">
-        <div class="flex justify-between font-bold text-slate-900">
-          <span>${escapeHtml(r.vehicle)}・${escapeHtml(r.fromRep)} ➜ ${escapeHtml(r.toRep)}</span>
-          <span class="text-amber-700">均分 ${r.avg} ★</span>
-        </div>
-        <div class="text-slate-600">
-          清潔 ${r.clean}★ ｜ 里程 ${r.mileage}★ (${escapeHtml(r.odometer)}km) ｜ ${r.powerType === '純電' ? '電量' : '油量'} ${r.fuel}★ (${escapeHtml(r.fuelDetail)})
-        </div>
-        ${r.exterior === '有異常' ? `
-          <div class="text-rose-700 font-bold pt-1">
-            ⚠️ 車損回報：${escapeHtml(r.damageNote)}
-            ${r.photoUrl ? `<a href="${escapeHtml(r.photoUrl)}" target="_blank" class="underline ml-2 text-blue-700">查看照片</a>` : ''}
+    box.innerHTML = records.slice(0, 50).map(r => {
+      const hasDmg = r.exterior === '有異常';
+      const hasLow = isLowScore(r);
+      const borderClass = hasDmg
+        ? 'bg-rose-50 border-rose-300'
+        : hasLow ? 'bg-orange-50/70 border-orange-200' : 'bg-slate-50 border-slate-200';
+      return `
+        <div class="rounded-lg p-3 border text-xs space-y-1 ${borderClass}">
+          <div class="flex justify-between font-bold text-slate-900 gap-2">
+            <span>
+              ${r.handoverType === '中途移出／換車結算' ? '<span class="bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded mr-1 text-[10px]">中途結算</span>' : ''}
+              ${escapeHtml(r.vehicle)}・${escapeHtml(r.fromRep)} ➜ ${escapeHtml(r.toRep)}
+            </span>
+            <span class="${hasLow ? 'text-orange-700' : 'text-amber-700'} shrink-0">均分 ${r.avg} ★</span>
           </div>
-        ` : ''}
-        <div class="text-[11px] text-slate-400">週次 ${escapeHtml(r.weekKey)}・提交於 ${escapeHtml(r.timestamp)}</div>
-      </div>
-    `).join('');
+          <div class="text-slate-600">
+            清潔 ${r.clean}★ ｜ 里程 ${r.mileage}★ (${escapeHtml(r.odometer)}km) ｜ ${r.powerType === '純電' ? '電量' : '油量'} ${r.fuel}★ (${escapeHtml(r.fuelDetail)})
+          </div>
+          ${hasDmg ? `
+            <div class="text-rose-700 font-bold pt-1">
+              ⚠️ 車損回報：${escapeHtml(r.damageNote)}
+              ${r.photoUrl ? `<a href="${escapeHtml(r.photoUrl)}" target="_blank" class="underline ml-2 text-blue-700">查看照片</a>` : ''}
+            </div>
+          ` : ''}
+          <div class="text-[11px] text-slate-400">週次 ${escapeHtml(r.weekKey)}・提交於 ${escapeHtml(r.timestamp)}</div>
+        </div>
+      `;
+    }).join('');
   }
 
+  // --- CSV 匯出與 LINE 月報 ---
+  function csvCell(val) {
+    const str = String(val === undefined || val === null ? '' : val);
+    return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  }
+
+  function downloadCsv(filename, rows) {
+    const csvContent = '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportDetailCsv() {
+    const records = getFilteredRecords();
+    if (!records.length) return showToast('目前篩選區間沒有可匯出的資料');
+    const header = [
+      '提交時間', '週次起始日', '交接類型', '車輛名稱', '動力類型',
+      '交出人(被評分)', '接手人(評分者)', '清潔度', '里程準確度', '實車里程(km)',
+      '油電保持度', '油電數值', '綜合平均分', '低分警示', '外觀狀態', '車損說明', '異常照片連結'
+    ];
+    const rows = [header, ...records.map(r => [
+      r.timestamp, r.weekKey, r.handoverType || '每週例行', r.vehicle, r.powerType,
+      r.fromRep, r.toRep, r.clean, r.mileage, r.odometer,
+      r.fuel, r.fuelDetail, r.avg, isLowScore(r) ? '是' : '否',
+      r.exterior, r.damageNote, r.photoUrl
+    ])];
+    const tag = selectedMonth === 'all' ? '全部月份' : selectedMonth;
+    downloadCsv(`試乘車交接明細_${tag}.csv`, rows);
+    showToast(`✅ 已匯出 ${records.length} 筆明細 CSV`);
+  }
+
+  function exportSummaryCsv() {
+    const records = getFilteredRecords();
+    if (!records.length) return showToast('目前篩選區間沒有可匯出的資料');
+    const ranked = computeRepStats(records);
+    const header = ['名次', '統計區間', '業務姓名', '受評次數', '清潔均分', '里程均分', '油電均分', '綜合均分', '低分次數', '外觀異常次數'];
+    const tag = selectedMonth === 'all' ? '全部月份' : selectedMonth;
+    const rows = [header, ...ranked.map((s, idx) => [
+      idx + 1, tag, s.rep, s.count,
+      s.count ? s.cleanAvg : '-',
+      s.count ? s.mileageAvg : '-',
+      s.count ? s.fuelAvg : '-',
+      s.count ? s.avg : '-',
+      s.lowCount, s.damages
+    ])];
+    downloadCsv(`試乘車業務統計_${tag}.csv`, rows);
+    showToast('✅ 已匯出業務統計 CSV');
+  }
+
+  function copyMonthlyLineSummary() {
+    const records = getFilteredRecords();
+    if (!records.length) return showToast('目前篩選區間沒有資料可彙整');
+    const ranked = computeRepStats(records);
+    const totalAvg = (records.reduce((acc, r) => acc + Number(r.avg || 0), 0) / records.length).toFixed(2);
+    const lowCnt = records.filter(isLowScore).length;
+    const dmgCnt = records.filter(r => r.exterior === '有異常').length;
+
+    const lines = [
+      `📊【試乘車管理評分月報】`,
+      `📅 統計區間：${getSelectedMonthLabel()}`,
+      `📝 總驗車：${records.length} 筆｜全所均分：${totalAvg}★`,
+      `🚨 低分警示：${lowCnt} 次｜外觀異常：${dmgCnt} 件`,
+      `------------------------`,
+      `🏆 業務保管評分排行：`
+    ];
+    ranked.forEach((s, i) => {
+      if (!s.count) {
+        lines.push(`${i + 1}. ${s.rep}：本月無受評紀錄`);
+      } else {
+        const flags = [];
+        if (s.damages > 0) flags.push(`車損${s.damages}`);
+        if (s.lowCount > 0) flags.push(`低分${s.lowCount}`);
+        const flagStr = flags.length ? `〔${flags.join('／')}〕` : '';
+        lines.push(`${i + 1}. ${s.rep}：${s.avg}★（${s.count}次）${flagStr}`);
+      }
+    });
+    if (dmgCnt > 0) {
+      lines.push(`------------------------`);
+      lines.push(`⚠️ 本期外觀異常摘要：`);
+      records.filter(r => r.exterior === '有異常').forEach(r => {
+        lines.push(`• ${r.weekKey} ${r.vehicle}（${r.fromRep}）：${r.damageNote}`);
+      });
+    }
+    copyText(lines.join('\n'), '✅ 已複製 LINE 月報摘要！');
+  }
+
+  // --- 主管設定區 ---
   function fillAdminFields() {
     document.getElementById('cfgStartDate').value = appConfig.startDate || '2026-12-07';
-    document.getElementById('cfgSixthMode').value = appConfig.sixthMode || 'fuel';
-    document.getElementById('cfgSixthName').value = appConfig.sixthName || '機動試乘車';
-    document.getElementById('cfgSixthIsEv').checked = Boolean(appConfig.sixthIsEv);
-    toggleSixthCarFields();
 
-    const repsBox = document.getElementById('cfgRepsBox');
-    repsBox.innerHTML = [0, 1, 2, 3, 4, 5].map(i => `
+    document.getElementById('cfgRepsBox').innerHTML = [0, 1, 2, 3, 4, 5].map(i => `
       <input type="text" id="cfgRep-${i}" value="${escapeHtml(appConfig.reps[i] || '')}" placeholder="業務 ${i + 1}"
         class="border border-slate-300 rounded-lg p-2 text-sm" />
     `).join('');
+
+    const slots = normalizeSlots(appConfig);
+    document.getElementById('cfgSlotsBox').innerHTML = slots.map((s, i) => `
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-extrabold text-slate-700">輪值車位 #${i + 1}</span>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="quickReplaceSlot(${i})"
+              class="text-[11px] font-bold px-2 py-1 rounded bg-blue-100 text-blue-800 hover:bg-blue-200">
+              🔄 換車
+            </button>
+            <button type="button" onclick="quickPauseSlot(${i})"
+              class="text-[11px] font-bold px-2 py-1 rounded bg-slate-200 text-slate-700 hover:bg-slate-300">
+              ⏸️ 移出暫停
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <select id="slotType-${i}" onchange="onSlotTypeChange(${i})" class="border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold">
+            <option value="car" ${s.type === 'car' ? 'selected' : ''}>🚗 執勤中試乘車</option>
+            <option value="task" ${s.type === 'task' ? 'selected' : ''}>⛽ 後勤任務（免評分）</option>
+            <option value="paused" ${s.type === 'paused' ? 'selected' : ''}>⏸️ 已移出／暫停（免評分）</option>
+          </select>
+          <input type="text" id="slotName-${i}" value="${escapeHtml(s.name)}" placeholder="輸入車型或任務名稱"
+            class="border border-slate-300 rounded-lg p-2 text-xs bg-white font-bold" />
+        </div>
+
+        <div id="slotEvWrap-${i}" class="${s.type === 'car' ? '' : 'hidden'}">
+          <label class="inline-flex items-center gap-1.5 text-xs text-sky-900 font-medium">
+            <input type="checkbox" id="slotEv-${i}" ${s.isEv ? 'checked' : ''} class="w-4 h-4 accent-sky-600" />
+            ⚡ 此車為純電車（評分表自動改為電量 SOC%）
+          </label>
+        </div>
+
+        <input type="text" id="slotNote-${i}" value="${escapeHtml(s.note || '')}"
+          placeholder="異動備註（選填，例：12/15 售出移出、換新車牌、進廠保養）"
+          class="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" />
+      </div>
+    `).join('');
   }
 
-  function toggleSixthCarFields() {
-    const isCar = document.getElementById('cfgSixthMode').value === 'car';
-    document.getElementById('cfgSixthCarFields').classList.toggle('hidden', !isCar);
+  function onSlotTypeChange(i) {
+    const type = document.getElementById('slotType-' + i).value;
+    document.getElementById('slotEvWrap-' + i).classList.toggle('hidden', type !== 'car');
+  }
+
+  function quickReplaceSlot(i) {
+    document.getElementById('slotType-' + i).value = 'car';
+    onSlotTypeChange(i);
+    const nameInput = document.getElementById('slotName-' + i);
+    nameInput.focus();
+    nameInput.select();
+    const today = formatDate(new Date()).slice(5);
+    const noteInput = document.getElementById('slotNote-' + i);
+    if (!noteInput.value) noteInput.value = `${today} 更換試乘車`;
+    showToast(`請輸入車位 #${i + 1} 新車型名稱後按最下方「儲存設定」`);
+  }
+
+  function quickPauseSlot(i) {
+    document.getElementById('slotType-' + i).value = 'paused';
+    onSlotTypeChange(i);
+    const today = formatDate(new Date()).slice(5);
+    const noteInput = document.getElementById('slotNote-' + i);
+    noteInput.value = `${today} 車輛移出，本週轉支援展間／免驗車`;
+    noteInput.focus();
+    showToast(`車位 #${i + 1} 已設為移出暫停，請按最下方「儲存設定」`);
   }
 
   function unlockAdmin() {
@@ -761,15 +1208,20 @@
 
   async function saveAdminConfig() {
     const reps = [0, 1, 2, 3, 4, 5].map(i => document.getElementById('cfgRep-' + i).value.trim() || `業務${i + 1}`);
+    const slots = [0, 1, 2, 3, 4, 5].map(i => ({
+      name: document.getElementById('slotName-' + i).value.trim() || DEFAULT_SLOTS[i].name,
+      type: document.getElementById('slotType-' + i).value,
+      isEv: document.getElementById('slotEv-' + i).checked,
+      note: document.getElementById('slotNote-' + i).value.trim()
+    }));
+
     const payload = {
       action: 'saveConfig',
       pin: adminPin,
       newPin: document.getElementById('cfgNewPin').value.trim(),
       startDate: document.getElementById('cfgStartDate').value,
       reps,
-      sixthMode: document.getElementById('cfgSixthMode').value,
-      sixthName: document.getElementById('cfgSixthName').value.trim() || '機動試乘車',
-      sixthIsEv: document.getElementById('cfgSixthIsEv').checked
+      slots
     };
 
     const btn = document.getElementById('saveCfgBtn');
@@ -778,14 +1230,8 @@
 
     try {
       if (isDemoMode()) {
-        appConfig = {
-          startDate: payload.startDate,
-          reps: payload.reps,
-          sixthMode: payload.sixthMode,
-          sixthName: payload.sixthName,
-          sixthIsEv: payload.sixthIsEv
-        };
-        localStorage.setItem('td_config', JSON.stringify(appConfig));
+        appConfig = { startDate: payload.startDate, reps: payload.reps, slots: payload.slots };
+        localStorage.setItem('td_config_v2', JSON.stringify(appConfig));
         renderAll();
         showToast('✅ 本機設定已更新');
       } else {
@@ -797,10 +1243,12 @@
         const data = await res.json();
         if (data.status !== 'ok') throw new Error(data.message);
         appConfig = data.config;
+        appConfig.slots = normalizeSlots(appConfig);
+        localStorage.setItem('td_config_v2', JSON.stringify(appConfig));
         if (payload.newPin) adminPin = payload.newPin;
         document.getElementById('cfgNewPin').value = '';
         renderAll();
-        showToast('✅ 設定已同步至雲端');
+        showToast('✅ 車輛設定與異動紀錄已同步雲端');
       }
     } catch (err) {
       alert('儲存失敗：' + err.message);
@@ -814,11 +1262,10 @@
     }
   }
 
-  // --- 共用小工具 ---
+  // --- 共用工具 ---
   function escapeHtml(str) {
     return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
   }
-
   function copyText(text, okMsg) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => fallbackCopy(text, okMsg));
@@ -826,7 +1273,6 @@
       fallbackCopy(text, okMsg);
     }
   }
-
   function fallbackCopy(text, okMsg) {
     const ta = document.createElement('textarea');
     ta.value = text;
@@ -838,13 +1284,12 @@
     document.body.removeChild(ta);
     showToast(okMsg);
   }
-
   function showToast(msg) {
     const el = document.getElementById('toast');
     el.innerText = msg;
     el.classList.remove('hidden');
     clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
   }
 </script>
 </body>
