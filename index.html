@@ -123,12 +123,29 @@
           <input type="hidden" id="val-clean" value="5" />
         </div>
 
+        <!-- 3. 里程準確度（自動顯示上次實車里程 + 登記公里數 + 實車里程 + 即時誤差） -->
         <div class="space-y-2">
           <label class="block text-sm font-bold text-slate-700">3. 里程準確度（登記紀錄與儀表板一致）</label>
           <div id="stars-mileage" class="grid grid-cols-5 gap-2"></div>
           <input type="hidden" id="val-mileage" value="5" />
-          <input type="number" id="rateOdometer" placeholder="請輸入交接時實車里程數 (km)，例如 3580" required
-            class="w-full border border-slate-300 rounded-lg p-2.5 text-sm" />
+
+          <!-- 上次交接實車里程對照卡 -->
+          <div id="lastOdometerBox" class="rounded-lg px-3 py-2 text-xs border bg-blue-50 border-blue-200 text-blue-900"></div>
+
+          <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <div>
+              <label for="rateLoggedOdometer" class="block text-xs font-semibold text-slate-600 mb-1">目前登記公里數 (km)</label>
+              <input type="number" id="rateLoggedOdometer" oninput="updateMileageDiff()" placeholder="例：3500" required
+                class="w-full border border-slate-300 rounded-lg p-2.5 text-sm" />
+            </div>
+            <div>
+              <label for="rateOdometer" class="block text-xs font-semibold text-slate-600 mb-1">實車里程數 (km)</label>
+              <input type="number" id="rateOdometer" oninput="updateMileageDiff()" placeholder="例：3580" required
+                class="w-full border border-slate-300 rounded-lg p-2.5 text-sm" />
+            </div>
+          </div>
+          <div id="mileageDiffBox" class="hidden text-xs font-bold rounded-lg px-3 py-2 border"></div>
+          <div id="mileagePrevCheckBox" class="hidden text-xs font-bold rounded-lg px-3 py-2 border"></div>
         </div>
 
         <div class="space-y-2">
@@ -202,7 +219,6 @@
           </select>
         </div>
 
-        <!-- 4 格 KPI 匯總卡 -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
           <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
             <div class="text-[11px] text-slate-500">驗車筆數</div>
@@ -222,7 +238,6 @@
           </div>
         </div>
 
-        <!-- 匯出與分享按鈕 -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
           <button onclick="exportDetailCsv()"
             class="py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg">
@@ -238,7 +253,7 @@
           </button>
         </div>
         <p class="text-[11px] text-slate-400">
-          ※ 低分定義：綜合均分 &lt; 4.0 或任一單項 ≤ 3★。若在 LINE 內建瀏覽器無法下載 CSV，請改用 Chrome／Safari 開啟，或使用「複製 LINE 月報摘要」。
+          ※ 低分定義：綜合均分低於 4.0 或任一單項 ≤ 3★。若在 LINE 內建瀏覽器無法下載 CSV，請改用 Chrome／Safari 開啟，或使用「複製 LINE 月報摘要」。
         </p>
       </div>
 
@@ -274,7 +289,7 @@
         <h2 class="font-bold text-base text-slate-900">⚙️ 主管排班與車輛異動設定</h2>
 
         <div id="pinGate" class="flex gap-2">
-          <input type="password" id="adminPinInput" placeholder="輸入主管密碼（預設 1234）"
+          <input type="password" id="adminPinInput" placeholder="輸入主管密碼（預設 8888）"
             class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
           <button onclick="unlockAdmin()" class="px-4 py-2 bg-slate-900 text-white text-sm font-bold rounded-lg">解鎖</button>
         </div>
@@ -338,9 +353,6 @@
   <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg z-50"></div>
 
 <script>
-  // ==========================================================
-  // 【必填】請將 Apps Script「網頁應用程式 (/exec)」網址貼在單引號內
-  // ==========================================================
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbxRnpkSSqOGiJ_MPWlbFYQqS0FG6uuLSS_r2s1PqXBOuB9mCUv-4jCgpniG4WDxnMOOgA/exec';
 
   const DEFAULT_SLOTS = [
@@ -362,6 +374,7 @@
   };
   let appRecords = [];
   let currentWeekOffset = 0;
+  let currentLastOdometer = null;
   let selectedMonth = 'all';
   let adminPin = '';
   let compressedPhotoBase64 = '';
@@ -432,7 +445,102 @@
     }));
   }
 
-  // --- 月份與低分判斷工具 ---
+  // --- 里程查詢、誤差計算與格式化 ---
+  function parseOdometerNum(val) {
+    const cleaned = String(val === undefined || val === null ? '' : val).replace(/,/g, '').trim();
+    if (!cleaned) return null;
+    const n = Number(cleaned);
+    return isNaN(n) ? null : n;
+  }
+
+  function findLatestVehicleRecord(vehicleName) {
+    return appRecords.find(r => r.vehicle === vehicleName && parseOdometerNum(r.odometer) !== null) || null;
+  }
+
+  function renderLastOdometerRef(vehicleName) {
+    const box = document.getElementById('lastOdometerBox');
+    const lastRec = findLatestVehicleRecord(vehicleName);
+    if (!lastRec) {
+      currentLastOdometer = null;
+      box.className = 'rounded-lg px-3 py-2 text-xs border bg-slate-50 border-slate-200 text-slate-500';
+      box.innerHTML = '📍 此車尚無歷史交接里程紀錄（本次送出將作為後續對照基準）';
+      return;
+    }
+    const lastKm = parseOdometerNum(lastRec.odometer);
+    currentLastOdometer = lastKm;
+    box.className = 'rounded-lg px-3 py-2 text-xs border bg-blue-50 border-blue-200 text-blue-900 space-y-0.5';
+    box.innerHTML = `
+      <div class="font-bold flex items-center justify-between gap-2">
+        <span>📍 上次交接實車里程</span>
+        <span class="text-sm font-extrabold text-blue-700">${lastKm.toLocaleString()} km</span>
+      </div>
+      <div class="text-[11px] text-blue-700/90">
+        紀錄時間：${escapeHtml(lastRec.timestamp || lastRec.weekKey)} ｜ ${escapeHtml(lastRec.fromRep)} ➜ ${escapeHtml(lastRec.toRep)}
+      </div>
+    `;
+  }
+
+  function getMileageDiffValue(r) {
+    if (r.mileageDiff !== '' && r.mileageDiff !== undefined && r.mileageDiff !== null && !isNaN(Number(r.mileageDiff))) {
+      return Number(r.mileageDiff);
+    }
+    const a = parseOdometerNum(r.odometer);
+    const b = parseOdometerNum(r.loggedOdometer);
+    if (a !== null && b !== null) return a - b;
+    return null;
+  }
+  function formatDiffTag(diff) {
+    if (diff === null || diff === '' || isNaN(diff)) return '';
+    if (diff === 0) return '一致';
+    return diff > 0 ? `差 +${diff} km` : `差 ${diff} km`;
+  }
+  function formatOdometerSummary(r) {
+    const hasLogged = r.loggedOdometer !== '' && r.loggedOdometer !== undefined && r.loggedOdometer !== null;
+    if (!hasLogged) return `實車 ${r.odometer} km`;
+    const diff = getMileageDiffValue(r);
+    const diffStr = diff !== null ? `，${formatDiffTag(diff)}` : '';
+    return `登記 ${r.loggedOdometer} / 實車 ${r.odometer} km${diffStr}`;
+  }
+
+  function updateMileageDiff() {
+    const loggedVal = document.getElementById('rateLoggedOdometer').value.trim();
+    const actualVal = document.getElementById('rateOdometer').value.trim();
+    const diffBox = document.getElementById('mileageDiffBox');
+    const prevBox = document.getElementById('mileagePrevCheckBox');
+
+    if (loggedVal === '' || actualVal === '') {
+      diffBox.classList.add('hidden');
+    } else {
+      const diff = Number(actualVal) - Number(loggedVal);
+      diffBox.classList.remove('hidden');
+      if (diff === 0) {
+        diffBox.className = 'text-xs font-bold rounded-lg px-3 py-2 border bg-emerald-50 border-emerald-200 text-emerald-800';
+        diffBox.innerText = '✅ 登記公里數與實車里程完全一致（誤差 0 km）';
+      } else if (diff > 0) {
+        diffBox.className = 'text-xs font-bold rounded-lg px-3 py-2 border bg-amber-50 border-amber-300 text-amber-900';
+        diffBox.innerText = `⚠️ 實車比登記多跑 ${diff.toLocaleString()} km（誤差 +${diff.toLocaleString()} km）`;
+      } else {
+        diffBox.className = 'text-xs font-bold rounded-lg px-3 py-2 border bg-rose-50 border-rose-300 text-rose-800';
+        diffBox.innerText = `⚠️ 實車比登記少 ${Math.abs(diff).toLocaleString()} km（誤差 ${diff.toLocaleString()} km，請確認是否填反）`;
+      }
+    }
+
+    if (actualVal === '' || currentLastOdometer === null) {
+      prevBox.classList.add('hidden');
+    } else {
+      const deltaFromLast = Number(actualVal) - currentLastOdometer;
+      prevBox.classList.remove('hidden');
+      if (deltaFromLast < 0) {
+        prevBox.className = 'text-xs font-bold rounded-lg px-3 py-2 border bg-rose-50 border-rose-300 text-rose-800';
+        prevBox.innerText = `🚨 注意：本次實車里程低於上次交接紀錄（${currentLastOdometer.toLocaleString()} km），請檢查數字是否少打一位！`;
+      } else {
+        prevBox.className = 'text-xs font-semibold rounded-lg px-3 py-2 border bg-slate-50 border-slate-200 text-slate-700';
+        prevBox.innerText = `🛣️ 距上次交接已行駛：+${deltaFromLast.toLocaleString()} km`;
+      }
+    }
+  }
+
+  // --- 月份與低分判斷 ---
   function getRecordMonth(r) {
     if (r.weekKey && /^\d{4}-\d{2}/.test(r.weekKey)) return r.weekKey.slice(0, 7);
     if (r.timestamp) {
@@ -672,6 +780,7 @@
     const pausedCars = all.filter(a => a.type === 'paused');
 
     const vSel = document.getElementById('rateVehicle');
+    const prevSelected = vSel.value;
     let html = activeCars.map(c =>
       `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}${c.isEv ? ' (純電)' : ''}</option>`
     ).join('');
@@ -682,8 +791,9 @@
     }
     vSel.innerHTML = html || '<option value="">目前無可評分車輛</option>';
 
-    if (preselectVehicle && all.some(c => c.name === preselectVehicle && c.type !== 'task')) {
-      vSel.value = preselectVehicle;
+    const targetVehicle = preselectVehicle || prevSelected;
+    if (targetVehicle && all.some(c => c.name === targetVehicle && c.type !== 'task')) {
+      vSel.value = targetVehicle;
     }
 
     const repOptions = appConfig.reps.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
@@ -697,7 +807,11 @@
     const info = getWeekInfo(currentWeekOffset);
     const vName = document.getElementById('rateVehicle').value;
     const item = getAssignments(info.weekNum).find(a => a.name === vName);
-    if (!item) return;
+    if (!item) {
+      renderLastOdometerRef('');
+      updateMileageDiff();
+      return;
+    }
 
     document.getElementById('rateFromRep').value = item.fromRep;
     document.getElementById('rateToRep').value = item.toRep;
@@ -714,6 +828,9 @@
     document.getElementById('fuelLabel').innerText = isEv ? '4. 電量保持度（純電 SOC）' : '4. 油量保持度';
     document.getElementById('fuelGasBox').classList.toggle('hidden', isEv);
     document.getElementById('fuelEvBox').classList.toggle('hidden', !isEv);
+
+    renderLastOdometerRef(vName);
+    updateMileageDiff();
   }
 
   function setExterior(status) {
@@ -760,6 +877,9 @@
     const item = getAssignments(info.weekNum).find(a => a.name === vName);
     const isEv = item ? item.isEv : false;
     const handoverType = document.getElementById('val-handoverType').value;
+    const loggedOdometer = document.getElementById('rateLoggedOdometer').value.trim();
+    const odometer = document.getElementById('rateOdometer').value.trim();
+    const mileageDiff = (loggedOdometer !== '' && odometer !== '') ? Number(odometer) - Number(loggedOdometer) : '';
 
     const payload = {
       action: 'submitRating',
@@ -770,7 +890,9 @@
       toRep: document.getElementById('rateToRep').value,
       clean: Number(document.getElementById('val-clean').value),
       mileage: Number(document.getElementById('val-mileage').value),
-      odometer: document.getElementById('rateOdometer').value.trim(),
+      loggedOdometer,
+      odometer,
+      mileageDiff,
       fuel: Number(document.getElementById('val-fuel').value),
       fuelDetail: isEv
         ? `電量 ${document.getElementById('fuelEvRange').value}%`
@@ -815,10 +937,10 @@
         : '📝【試乘車交接驗車回報】';
       const lines = [
         titleLine,
-        `🚗 車輛：${savedRecord.vehicle}（${savedRecord.odometer} km）`,
+        `🚗 車輛：${savedRecord.vehicle}`,
         `🤝 交接：${savedRecord.fromRep} ➜ ${savedRecord.toRep}`,
         `✨ 清潔度：${savedRecord.clean}★`,
-        `📟 里程準確度：${savedRecord.mileage}★`,
+        `📟 里程準確度：${savedRecord.mileage}★（${formatOdometerSummary(savedRecord)}）`,
         `${isEv ? '⚡ 電量保持度' : '⛽ 油量保持度'}：${savedRecord.fuel}★（${savedRecord.fuelDetail}）`,
         `⭐ 綜合平均：${savedRecord.avg} 分`,
         `🛡️ 外觀狀態：${savedRecord.exterior === '有異常' ? '⚠️ 有異常' : '✅ 正常無損壞'}`
@@ -832,6 +954,7 @@
       document.getElementById('successModal').classList.remove('hidden');
 
       document.getElementById('rateForm').reset();
+      updateMileageDiff();
       setHandoverType('每週例行');
       renderStarButtons('clean', 5);
       renderStarButtons('mileage', 5);
@@ -916,7 +1039,6 @@
     const dmgRecords = records.filter(r => r.exterior === '有異常');
     const alertRecords = records.filter(r => isLowScore(r) || r.exterior === '有異常');
 
-    // KPI 卡片
     document.getElementById('kpiTotal').innerText = records.length;
     const totalAvg = records.length
       ? (records.reduce((acc, r) => acc + Number(r.avg || 0), 0) / records.length).toFixed(2)
@@ -925,7 +1047,6 @@
     document.getElementById('kpiLow').innerText = lowRecords.length;
     document.getElementById('kpiDamage').innerText = dmgRecords.length;
 
-    // 異常清單
     const alertBadge = document.getElementById('alertCountBadge');
     alertBadge.innerText = `${alertRecords.length} 件`;
     alertBadge.className = alertRecords.length > 0
@@ -941,7 +1062,7 @@
         const hasLow = isLowScore(r);
         const lowTags = [];
         if (Number(r.clean) <= 3) lowTags.push(`清潔 ${r.clean}★`);
-        if (Number(r.mileage) <= 3) lowTags.push(`里程 ${r.mileage}★`);
+        if (Number(r.mileage) <= 3) lowTags.push(`里程 ${r.mileage}★（${formatOdometerSummary(r)}）`);
         if (Number(r.fuel) <= 3) lowTags.push(`${r.powerType === '純電' ? '電量' : '油量'} ${r.fuel}★`);
         return `
           <div class="rounded-lg p-3 border text-xs space-y-1 ${hasDmg ? 'bg-rose-50 border-rose-300' : 'bg-orange-50 border-orange-300'}">
@@ -953,7 +1074,7 @@
               </div>
               <span class="font-bold text-slate-700">均分 ${r.avg} ★</span>
             </div>
-            ${hasLow ? `<div class="text-orange-900">📉 偏低項目：${lowTags.length ? lowTags.join('、') : `綜合均分 ${r.avg} 分`}（驗收人：${escapeHtml(r.toRep)}）</div>` : ''}
+            ${hasLow ? `<div class="text-orange-900">📉 偏低項目：${lowTags.length ? escapeHtml(lowTags.join('、')) : `綜合均分 ${r.avg} 分`}（驗收人：${escapeHtml(r.toRep)}）</div>` : ''}
             ${hasDmg ? `
               <div class="text-rose-800 font-semibold">
                 ⚠️ 外觀說明：${escapeHtml(r.damageNote || '未填寫說明')}
@@ -964,7 +1085,6 @@
       }).join('');
     }
 
-    // 業務排行
     document.getElementById('boardMonthLabel').innerText = getSelectedMonthLabel();
     const ranked = computeRepStats(records);
     document.getElementById('leaderboard').innerHTML = ranked.map((s, idx) => `
@@ -990,7 +1110,6 @@
       </div>
     `).join('');
 
-    // 交接明細紀錄
     document.getElementById('recordCount').innerText = `${getSelectedMonthLabel()}・共 ${records.length} 筆`;
     const box = document.getElementById('historyList');
     if (!records.length) {
@@ -1013,7 +1132,7 @@
             <span class="${hasLow ? 'text-orange-700' : 'text-amber-700'} shrink-0">均分 ${r.avg} ★</span>
           </div>
           <div class="text-slate-600">
-            清潔 ${r.clean}★ ｜ 里程 ${r.mileage}★ (${escapeHtml(r.odometer)}km) ｜ ${r.powerType === '純電' ? '電量' : '油量'} ${r.fuel}★ (${escapeHtml(r.fuelDetail)})
+            清潔 ${r.clean}★ ｜ 里程 ${r.mileage}★（${escapeHtml(formatOdometerSummary(r))}）｜ ${r.powerType === '純電' ? '電量' : '油量'} ${r.fuel}★ (${escapeHtml(r.fuelDetail)})
           </div>
           ${hasDmg ? `
             <div class="text-rose-700 font-bold pt-1">
@@ -1051,15 +1170,20 @@
     if (!records.length) return showToast('目前篩選區間沒有可匯出的資料');
     const header = [
       '提交時間', '週次起始日', '交接類型', '車輛名稱', '動力類型',
-      '交出人(被評分)', '接手人(評分者)', '清潔度', '里程準確度', '實車里程(km)',
+      '交出人(被評分)', '接手人(評分者)', '清潔度', '里程準確度',
+      '登記里程(km)', '實車里程(km)', '里程誤差(km)',
       '油電保持度', '油電數值', '綜合平均分', '低分警示', '外觀狀態', '車損說明', '異常照片連結'
     ];
-    const rows = [header, ...records.map(r => [
-      r.timestamp, r.weekKey, r.handoverType || '每週例行', r.vehicle, r.powerType,
-      r.fromRep, r.toRep, r.clean, r.mileage, r.odometer,
-      r.fuel, r.fuelDetail, r.avg, isLowScore(r) ? '是' : '否',
-      r.exterior, r.damageNote, r.photoUrl
-    ])];
+    const rows = [header, ...records.map(r => {
+      const diff = getMileageDiffValue(r);
+      return [
+        r.timestamp, r.weekKey, r.handoverType || '每週例行', r.vehicle, r.powerType,
+        r.fromRep, r.toRep, r.clean, r.mileage,
+        r.loggedOdometer || '', r.odometer, diff === null ? '' : diff,
+        r.fuel, r.fuelDetail, r.avg, isLowScore(r) ? '是' : '否',
+        r.exterior, r.damageNote, r.photoUrl
+      ];
+    })];
     const tag = selectedMonth === 'all' ? '全部月份' : selectedMonth;
     downloadCsv(`試乘車交接明細_${tag}.csv`, rows);
     showToast(`✅ 已匯出 ${records.length} 筆明細 CSV`);
